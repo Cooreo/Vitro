@@ -84,8 +84,9 @@ jobs:
       - name: Point Gradle at the runner SDK & accept licenses
         working-directory: android
         run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          export PATH="${ANDROID_HOME}/cmdline-tools/latest/bin:${PATH}"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "sdk.dir=$SDK" > local.properties
+          export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
           yes | sdkmanager --licenses || true
 
       - name: Ensure CI fallback debug keystore exists
