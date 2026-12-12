@@ -35,11 +35,11 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
 
-      - name: Install libfuse2 (AppImage builds)
+      - name: Install Linux packaging tools
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfuse2
+          sudo apt-get install -y xz-utils fakeroot
 
       - name: Install
         working-directory: desktop
