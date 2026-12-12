@@ -13,6 +13,9 @@ const {
   Menu,
 } = require('electron');
 
+const { sessionFile } = require('./profile');
+const downloads = require('./downloads');
+const { blocked } = require('./shield');
 const HEIGHT = 92;
 const HOME = 'vitro://newtab/';
 protocol.registerSchemesAsPrivileged([
@@ -34,7 +37,18 @@ function registerNewTab() {
   });
 }
 
-let win, active, menu;
+let win, active, menu, panel, profile, saveTimer;
+let restoring = true,
+  closing = false;
+const panelSizes = { menu: [246, 232], find: [360, 56], downloads: [350, 288] };
+function panelState() {
+  if (!menu || menu.webContents.isDestroyed()) return;
+  menu.webContents.send('panel', {
+    panel,
+    zoom: Math.round(active.wc.getZoomFactor() * 100),
+    downloads: panel === 'downloads' ? downloads.list() : [],
+  });
+}
 const tabs = [];
 const closed = [];
 const preferences = { preload: path.join(__dirname, 'preload.js'), sandbox: true };
@@ -49,6 +63,11 @@ function shortcuts(wc) {
     else if (key.control && key.key === 'Tab') action = key.shift ? 'previous' : 'next';
     else if (mod && key.shift && letter === 't') action = 'reopen';
     else if (mod && !key.shift) action = { t: 'new', w: 'close', l: 'address', r: 'reload' }[letter];
+    if (mod && !key.shift && letter === 'f') action = 'find';
+    if (mod && !key.shift && letter === 'j') action = 'downloads';
+    if (mod && ['=', '+', '-', '0'].includes(letter)) {
+      action = letter === '0' ? 'reset' : letter === '-' ? 'smaller' : 'larger';
+    }
     if (action) {
       event.preventDefault();
       // Avoid destroying the sender inside Chromium's input callback.
@@ -59,8 +78,15 @@ function shortcuts(wc) {
   });
 }
 
-function showMenu() {
-  if (menu) return;
+function showMenu(mode = 'menu') {
+  if (menu) {
+    if (panel === 'find') active.wc.stopFindInPage('clearSelection');
+    panel = mode;
+    layout();
+    panelState();
+    return;
+  }
+  panel = mode;
   const view = new WebContentsView({ webPreferences: preferences });
   menu = view;
   win.contentView.addChildView(view);
@@ -70,7 +96,10 @@ function showMenu() {
   view.webContents
     .loadFile(path.join(__dirname, 'menu.html'))
     .then(() => {
-      if (menu === view) view.webContents.focus();
+      if (menu === view) {
+        view.webContents.focus();
+        panelState();
+      }
     })
     .catch((error) => {
       if (menu === view) console.error(error);
@@ -79,6 +108,7 @@ function showMenu() {
 
 function hideMenu() {
   if (!menu) return;
+  if (panel === 'find' && !active.wc.isDestroyed()) active.wc.stopFindInPage('clearSelection');
   const view = menu;
   menu = null;
   win.contentView.removeChildView(view);
@@ -87,13 +117,20 @@ function hideMenu() {
 
 function layout() {
   const { width, height } = win.contentView.getBounds();
-  if (menu) menu.setBounds({ x: width - 226, y: HEIGHT, width: 216, height: 124 });
+  if (menu) {
+    const [w, h] = panelSizes[panel];
+    menu.setBounds({ x: width - w - 10, y: HEIGHT, width: w, height: Math.min(h, height - HEIGHT) });
+  }
   for (const tab of tabs)
     tab.view.setBounds({ x: 0, y: HEIGHT, width, height: Math.max(1, height - HEIGHT) });
 }
 
 function publish() {
-  if (!win || win.isDestroyed() || !active) return;
+  if (!win || win.isDestroyed() || closing || !active) return;
+  if (!restoring) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => profile.save(tabs, active), 500);
+  }
   const { wc } = active;
   win.webContents.send('state', {
     active: wc.id,
@@ -152,7 +189,12 @@ function open(url, index = tabs.length) {
     webPreferences: { sandbox: true, preload: path.join(__dirname, 'page.js') },
   });
   const wc = view.webContents;
-  const tab = { view, wc };
+  const tab = { view, wc, initial: url };
+  wc.on('found-in-page', (_, result) => {
+    if (menu && panel === 'find' && tab === active && result.finalUpdate) {
+      menu.webContents.send('matches', `${result.activeMatchOrdinal}/${result.matches}`);
+    }
+  });
   tabs.splice(index, 0, tab);
   shortcuts(wc);
   wc.on('dom-ready', updateMotion);
@@ -184,12 +226,22 @@ function open(url, index = tabs.length) {
 
 function command(action, value) {
   const { wc } = active;
-  if (action !== 'menu') hideMenu();
+  if (['menu', 'find', 'downloads'].includes(action)) return showMenu(action);
+  if (['smaller', 'larger', 'reset'].includes(action)) {
+    const factor = action === 'reset' ? 1 : wc.getZoomFactor() + (action === 'larger' ? 0.1 : -0.1);
+    wc.setZoomFactor(Math.max(0.5, Math.min(3, Math.round(factor * 10) / 10)));
+    panelState();
+    return;
+  }
+  if (action === 'download') return downloads.action(value);
+  if (action === 'searchPage') {
+    if (!value.text) wc.stopFindInPage('clearSelection');
+    else wc.findInPage(value.text, { forward: value.forward, findNext: value.next });
+    return;
+  }
+  hideMenu();
   const byId = (id) => tabs.find((tab) => tab.wc.id === id);
   switch (action) {
-    case 'menu':
-      showMenu();
-      break;
     case 'new':
       open(HOME);
       break;
@@ -275,6 +327,13 @@ ipcMain.on('command', (event, ...args) => {
 
 app.whenReady().then(async () => {
   registerNewTab();
+  profile = sessionFile(app.getPath('userData'), HOME);
+  downloads.listen(session.defaultSession, () => {
+    if (panel === 'downloads') panelState();
+  });
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
+    callback({ cancel: blocked(details) }),
+  );
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -297,7 +356,10 @@ app.whenReady().then(async () => {
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await win.loadFile(path.join(__dirname, 'chrome.html'));
-  open(HOME);
+  const saved = profile.load();
+  for (const url of saved.urls) open(url);
+  select(tabs[saved.selected] || tabs[0]);
+  restoring = false;
   // On X11 the native resize can precede the final content view bounds.
   win.contentView.on('bounds-changed', layout);
   for (const event of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
@@ -307,8 +369,14 @@ app.whenReady().then(async () => {
     });
   }
   win.on('blur', hideMenu);
-  win.on('close', hideMenu);
+  win.on('close', () => {
+    hideMenu();
+    clearTimeout(saveTimer);
+    profile.save(tabs, active);
+  });
   win.on('closed', () => {
+    closing = true;
+    clearTimeout(saveTimer);
     for (const tab of tabs) tab.wc.close();
     app.quit();
   });

@@ -171,3 +171,30 @@ span:has(img[src]) svg {
   justify-content: start;
   padding: 0 12px;
 }
+.menu {
+  height: 100vh;
+  overflow: auto;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-left: 10px;
+}
+.tools button {
+  width: auto;
+  flex: none;
+}
+.tools input {
+  outline: revert;
+}
+#items {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  padding: 6px;
+}
+#items .tools {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}

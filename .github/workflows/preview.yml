@@ -33,11 +33,15 @@ jobs:
           else
             echo '::notice::Temporary preview certificate, not an upgrade channel'
           fi
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          fi
           gradle assembleRelease --console=plain 2>&1 | tee "$RUNNER_TEMP/android.txt"
           cp app/build/outputs/apk/release/Vitro-android.apk .
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Vitro-android.apk
       - if: failure()
-        run: tail -55 "$RUNNER_TEMP/android.txt" | while read -r line; do echo "::notice::$line"; done
+        run: echo "::notice::$(tail -60 "$RUNNER_TEMP/android.txt" | base64 -w0)"
       - uses: actions/upload-artifact@v4
         with:
           name: Vitro-Android
@@ -57,7 +61,7 @@ jobs:
         run: npm run dist -- --win --x64 --publish never 2>&1 | tee package.txt
       - if: failure()
         shell: bash
-        run: tail -30 desktop/package.txt | while read -r line; do echo "::notice::$line"; done
+        run: echo "::notice::$(tail -40 desktop/package.txt | base64 | tr -d '\r\n')"
       - name: Launch packaged browser
         shell: pwsh
         run: |

@@ -3,8 +3,31 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'" />
 <link rel="stylesheet" href="chrome.css" />
 <body class="menu">
-  <button data-action="new">New tab</button>
-  <button data-action="reopen">Reopen closed tab</button>
-  <button data-action="close">Close tab</button>
+  <div id="menu" hidden>
+    <button data-action="new">New tab</button>
+    <button data-action="reopen">Reopen closed tab</button>
+    <button data-action="close">Close tab</button>
+    <button data-action="find">Find in page</button>
+    <button data-action="downloads">Downloads</button>
+    <div class="tools">
+      Zoom <button data-action="smaller" title="Zoom out">−</button>
+      <button data-action="reset" title="Reset zoom"></button
+      ><button data-action="larger" title="Zoom in">+</button>
+    </div>
+  </div>
+  <div id="find" hidden>
+    <div class="tools">
+      <input type="search" placeholder="Find in page" aria-label="Find in page" /> <output></output
+      ><button data-action="prev" title="Previous">↑</button
+      ><button data-action="match" title="Next">↓</button
+      ><button data-action="page" title="Close">×</button>
+    </div>
+  </div>
+  <div id="downloads" hidden>
+    <div class="tools">
+      <strong>Downloads</strong><button data-action="page" title="Close">×</button>
+    </div>
+    <div id="items"></div>
+  </div>
   <script src="menu.js"></script>
 </body>
