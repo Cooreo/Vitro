@@ -111,6 +111,18 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
+      - name: Debug: commit Android build failure log to branch
+        if: failure()
+        run: |
+          set -x
+          cp "android/apk-build.log" ./android-build-debug.log 2>/dev/null || true
+          git config user.name "ci-debug"
+          git config user.email "ci-debug@github.example.com"
+          git add android-build-debug.log
+          git commit -m "debug: android build failure log"
+          git push origin HEAD:arena/eff1b170-vitro || echo "push failed (aborted)"
+
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
