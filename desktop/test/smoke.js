@@ -140,7 +140,10 @@ async function run() {
       finder.isFocused() &&
       (await finder.executeJavaScript('document.activeElement.tagName === "INPUT"')),
   );
+  page.once("found-in-page", (_, result) => console.log("Find result:", result));
   await finder.insertText('night skies');
+  await delay(250);
+  console.log("Find field:", await finder.executeJavaScript(`document.querySelector("input").value + " " + document.querySelector("output").value`));
   await wait('two matches', () =>
     finder.executeJavaScript('document.querySelector("output").value.endsWith("/2")'),
   );

@@ -236,7 +236,7 @@ function command(action, value) {
   if (action === 'download') return downloads.action(value);
   if (action === 'searchPage') {
     if (!value.text) wc.stopFindInPage('clearSelection');
-    else wc.findInPage(value.text, { forward: value.forward, findNext: value.next });
+    else wc.findInPage(value.text, { forward: value.forward, findNext: !value.next });
     return;
   }
   hideMenu();

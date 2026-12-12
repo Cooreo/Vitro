@@ -2,7 +2,7 @@ name: Test builds
 on:
   push:
     branches: [arena/7f78ab61-vitro]
-    paths: ['android/**', 'desktop/**', 'shared/**', '.github/workflows/preview.yml']
+    paths: ['android/**', 'desktop/src/**', 'desktop/package*.json', 'desktop/branding/**', 'shared/**', '.github/workflows/preview.yml']
 permissions:
   contents: read
 jobs:
