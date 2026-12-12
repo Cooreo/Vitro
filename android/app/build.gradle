@@ -1,0 +1,97 @@
+plugins {
+  id 'com.android.application'
+  id 'org.jetbrains.kotlin.android'
+}
+
+// ---------------------------------------------------------------------------
+// Release signing:
+//   - set VITRO_KEYSTORE + VITRO_KEYSTORE_PASSWORD + VITRO_KEY_ALIAS +
+//     VITRO_KEY_ALIAS_PASSWORD to sign a "real" release APK
+//   - otherwise falls back to the debug keystore so a handy Vitro-android.apk
+//     is always produced for CI artifacts
+// ---------------------------------------------------------------------------
+def keystorePath = System.getenv('VITRO_KEYSTORE')
+def keystorePassword = System.getenv('VITRO_KEYSTORE_PASSWORD')
+def keyAlias = System.getenv('VITRO_KEY_ALIAS') ?: 'vitro'
+def keyAliasPassword = System.getenv('VITRO_KEY_ALIAS_PASSWORD') ?: keystorePassword
+
+android {
+  namespace 'com.vitro.shell'
+  compileSdk 35
+
+  defaultConfig {
+    applicationId 'com.vitro.shell'
+    minSdk 29          // Android 10+
+    targetSdk 35
+    versionCode 1
+    versionName '0.1.0'
+  }
+
+  signingConfigs {
+    if (keystorePath && keystorePassword) {
+      release {
+        storeFile = file(keystorePath)
+        storePassword = keystorePassword
+        keyAlias = keyAlias
+        keyPassword = keyAliasPassword
+      }
+    }
+  }
+
+  buildTypes {
+    release {
+      minifyEnabled false
+      shrinkResources false
+      signingConfig = signingConfigs.findByName('release') ?: signingConfigs.debug
+    }
+    debug {
+      minifyEnabled false
+      shrinkResources false
+    }
+  }
+
+  sourceSets {
+    main {
+      assets.srcDirs = [
+        'src/main/assets',
+        "${buildDir}/shared-assets"
+      ]
+    }
+  }
+
+  buildFeatures {
+    viewBinding = false
+  }
+
+  applicationVariants.all { variant ->
+    if (variant.buildType.name == 'release') {
+      variant.outputs.all { output ->
+        output.outputFileName = 'Vitro-android.apk'
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Build-time copy of shared/ web assets into the APK
+// (shared/ is the single source of truth for Vitro's web shell)
+// ---------------------------------------------------------------------------
+tasks.register('syncSharedAssets', Copy) {
+  def sharedSrc = new File(rootDir.parentFile, 'shared')
+  from(sharedSrc) {
+    exclude 'tests/**'
+    exclude 'node_modules/**'
+    exclude '.git/**'
+  }
+  into "${buildDir}/shared-assets"
+}
+
+tasks.named('preBuild') {
+  dependsOn('syncSharedAssets')
+}
+
+dependencies {
+  implementation 'androidx.appcompat:appcompat:1.7.0'
+  implementation 'androidx.core:core:1.16.0'
+  implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.20'
+}

@@ -1,0 +1,52 @@
+{
+  "name": "vitro",
+  "productName": "Vitro",
+  "version": "0.1.0",
+  "description": "Vitro — ultra-fast, zero-bloat web browser shell",
+  "private": true,
+  "author": "Vitro",
+  "main": "src/main.js",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "sync-shared": "node scripts/sync-shared.js",
+    "prestart": "node scripts/sync-shared.js",
+    "start": "electron .",
+    "prepack": "node scripts/sync-shared.js",
+    "dist": "npm run sync-shared && electron-builder"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.vitro.shell",
+    "productName": "Vitro",
+    "directories": {
+      "output": "release"
+    },
+    "asar": true,
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": ["nsis", "portable"],
+      "artifactName": "Vitro-${version}-${arch}.${ext}"
+    },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.browser",
+      "artifactName": "Vitro-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Network",
+      "artifactName": "Vitro-${version}-${arch}.${ext}"
+    }
+  }
+}
