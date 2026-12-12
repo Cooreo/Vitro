@@ -81,6 +81,13 @@ jobs:
         with:
           gradle-version: '8.10'
 
+      - name: Point Gradle at the runner SDK & accept licenses
+        working-directory: android
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          export PATH="${ANDROID_HOME}/cmdline-tools/latest/bin:${PATH}"
+          yes | sdkmanager --licenses || true
+
       - name: Build release APK
         working-directory: android
         run: gradle assembleRelease --console=plain --stacktrace
