@@ -14,7 +14,7 @@ try {
       '--force-device-scale-factor=1',
       path.join(__dirname, process.argv[2] === 'frame' ? 'frame.js' : 'smoke.js'),
     ],
-    { stdio: 'inherit', timeout: 60000, env: { ...process.env, VITRO_LAUNCH: String(Date.now()) } },
+    { stdio: 'inherit', timeout: 100000, env: { ...process.env, VITRO_LAUNCH: String(Date.now()) } },
   );
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;

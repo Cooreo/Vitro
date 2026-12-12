@@ -22,12 +22,17 @@ function checkTrafficLights(win) {
     if (left >= 50 && r < 135 && g > 145 && b < 155) counts[2]++;
   }
   console.log('Red/yellow/green pixels in titlebar:', counts);
-  assert.ok(counts.every(n => n > 24), 'Expected three native traffic lights');
+  assert.ok(
+    counts.every((n) => n > 24),
+    'Expected three native traffic lights',
+  );
 }
 
 async function run() {
   await app.whenReady();
-  const win = await wait('visible window', () => BrowserWindow.getAllWindows().find(w => w.isVisible()));
+  const win = await wait('visible window', () =>
+    BrowserWindow.getAllWindows().find((w) => w.isVisible()),
+  );
   const wc = win.webContents;
   await delay(800);
   const buttons = await wc.executeJavaScript(`Array.from(document.querySelectorAll('aside button'))
@@ -51,10 +56,19 @@ async function run() {
     await wait('restore', () => !win.isMinimized());
     await delay(350);
     let requested = false;
-    win.once('close', event => { event.preventDefault(); requested = true; });
+    win.once('close', (event) => {
+      event.preventDefault();
+      requested = true;
+    });
     await click(wc, '[data-action=quit]');
     await wait('close request', () => requested);
   }
   console.log('Frame check passed');
 }
-run().then(() => app.exit(0), error => { console.error(error); app.exit(1); });
+run().then(
+  () => app.exit(0),
+  (error) => {
+    console.error(error);
+    app.exit(1);
+  },
+);

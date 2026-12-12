@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libasound2
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth openbox x11-utils libgtk-3-0 libnss3 libasound2
       - run: npm ci --prefix desktop
       - name: Clear checked-in captures before collecting fresh artifacts
         run: rm -f docs/screenshots/*.png

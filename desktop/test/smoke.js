@@ -8,6 +8,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { app, BrowserWindow, nativeImage, session } = require('electron');
 require('../src/main');
 
+const { idleCPU, checkPauses, checkWidth } = require('./measure');
 const { wait, click, key } = require('./input');
 
 // Child WebContentsViews have their own compositor surfaces. Join the two
@@ -50,13 +51,31 @@ async function run() {
   const { width, height } = win.getContentBounds();
   assert.ok(width > 0 && height > 92);
   assert.deepEqual(first.getBounds(), { x: 0, y: 92, width, height: height - 92 });
+  console.log(`PASS ${page.getTitle()} view ${width}x${height - 92}`);
   await screenshot(win, first, 'newtab');
+  await idleCPU(win, page);
+  await checkPauses(win, page);
+  await checkWidth(win, first, 900);
+  await screenshot(win, first, 'narrow');
+  await checkWidth(win, first, 1600);
+  await screenshot(win, first, 'wide');
+  win.setBounds({ x: 40, y: 40, width, height });
+  await wait('original width', async () => (await page.executeJavaScript('innerWidth')) === width);
 
   let hits = 0;
   const server = http.createServer((req, res) => {
     if (req.url === '/') hits++;
     res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
-    res.end('<title>Vitro local test</title><h1>Vitro local test</h1>');
+    const query = new URL(req.url, 'http://localhost').searchParams.get('q');
+    const articles = ['Night skies in the mountains', 'A field guide to night skies', 'The winter sun'];
+    const matches = articles.filter((title) => title.toLowerCase().includes(query));
+    const title = query ? 'Local search results' : 'Vitro local test';
+    res.end(`<!doctype html><title>${title}</title>
+      <style>body{margin:8vh auto;max-width:680px;font:18px/1.6 sans-serif;color:#203448}
+      small{color:#536b7b}article{padding:20px 0;border-top:1px solid #dadfe2}</style>
+      <small>Vitro / Local HTTP fixture</small><h1>${title}</h1>
+      ${query ? `<p>${matches.length} results for <strong>${encodeURI(query).replaceAll('%20', ' ')}</strong></p>` : ''}
+      ${(query ? matches : articles).map((text) => `<article>${text}</article>`).join('')}`);
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -74,6 +93,7 @@ async function run() {
   const loaded = () =>
     page.getTitle() === 'Vitro local test' && page.getURL() === url && !page.isLoading();
   await wait('URL and title', loaded);
+  console.log('PASS typing k, URL submission with Enter, HTTP page title');
   await click(chrome, '[data-action=back]');
   await wait('back', () => ready(page));
   await click(chrome, '[data-action=forward]');
@@ -81,18 +101,25 @@ async function run() {
   const before = hits;
   await click(chrome, '[data-action=reload]');
   await wait('reload', () => hits > before && loaded());
+  console.log('PASS toolbar mouse clicks: back, forward, reload');
   await click(page, 'h1');
   await wait('web page focused', () => page.isFocused());
   key(page, 'L', ['control']);
-  await wait('Ctrl+L selects URL', () => chrome.executeJavaScript(`(() => {
+  await wait('Ctrl+L selects URL', () =>
+    chrome.executeJavaScript(`(() => {
     const field = document.querySelector('input');
     return document.activeElement === field && field.selectionStart === 0 &&
       field.selectionEnd === field.value.length && field.value === ${JSON.stringify(url)};
-  })()`));
+  })()`),
+  );
   await chrome.insertText('discard this');
   key(chrome, 'Escape');
-  await wait('Escape restores URL', async () => page.isFocused() &&
-    (await chrome.executeJavaScript('document.querySelector("input").value')) === url);
+  await wait(
+    'Escape restores URL',
+    async () =>
+      page.isFocused() &&
+      (await chrome.executeJavaScript('document.querySelector("input").value')) === url,
+  );
   key(page, 'T', ['control']);
   await wait('Ctrl+T', () => views().length === 2 && ready(views()[1].webContents));
   const second = views()[1].webContents;
@@ -107,7 +134,9 @@ async function run() {
   await wait('blob drawing', async () => (await draws()) > 2);
   await click(second, 'input');
   await second.insertText('!gh electron');
-  await wait('bang visible', () => second.executeJavaScript('document.querySelector("input").value === "!gh electron"'));
+  await wait('bang visible', () =>
+    second.executeJavaScript('document.querySelector("input").value === "!gh electron"'),
+  );
   await wait('second animation phase', async () => (await draws()) > 42);
   await screenshot(win, views()[1], 'search');
   key(second, 'Tab', ['control']);
@@ -123,20 +152,33 @@ async function run() {
   await wait('Ctrl+W', () => second.isDestroyed() && views().length === 1 && page.isFocused());
   key(page, 'T', ['control', 'shift']);
   await wait('reopen', () => views().length === 2 && ready(views()[1].webContents));
+  console.log('PASS Ctrl+L, Escape, Ctrl+T, Ctrl+Tab, tab click, Ctrl+W, Ctrl+Shift+T');
+  console.log('PASS canvas draws while active, stops when hidden and resumes on switch');
   const reopened = views()[1].webContents;
   let request;
   session.defaultSession.webRequest.onBeforeRequest(
     { urls: ['https://www.google.com/*'] },
     (details, callback) => {
       request = details.url;
-      callback({ cancel: true });
+      callback({ redirectURL: url + 'search' + new URL(request).search });
     },
   );
   await click(reopened, 'input');
-  await reopened.insertText('two words');
+  await reopened.insertText('night skies');
   await click(reopened, 'button');
   await wait('Google request', () => request);
-  assert.equal(request, 'https://www.google.com/search?q=two%20words');
+  assert.equal(request, 'https://www.google.com/search?q=night%20skies');
+  console.log(`PASS intercepted ${request}`);
+  await wait(
+    'fixture result',
+    () => reopened.getTitle() === 'Local search results' && !reopened.isLoading(),
+  );
+  assert.equal(await reopened.executeJavaScript('document.querySelectorAll("article").length'), 2);
+  await reopened.executeJavaScript(
+    'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))',
+  );
+  await screenshot(win, views()[1], 'results');
+  console.log('PASS redirected to local search fixture, 2 results');
   server.close();
   console.log('Electron smoke passed');
 }
