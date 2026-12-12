@@ -12,7 +12,7 @@ plugins {
 // ---------------------------------------------------------------------------
 def keystorePath = System.getenv('VITRO_KEYSTORE')
 def keystorePassword = System.getenv('VITRO_KEYSTORE_PASSWORD')
-def keyAlias = System.getenv('VITRO_KEY_ALIAS') ?: 'vitro'
+def signingAlias = System.getenv('VITRO_KEY_ALIAS') ?: 'vitro'
 def keyAliasPassword = System.getenv('VITRO_KEY_ALIAS_PASSWORD') ?: keystorePassword
 
 android {
@@ -23,8 +23,8 @@ android {
     applicationId 'com.vitro.shell'
     minSdk 29          // Android 10+
     targetSdk 35
-    versionCode 1
-    versionName '0.1.0'
+    versionCode 2
+    versionName '0.2.0'
   }
 
   signingConfigs {
@@ -32,7 +32,7 @@ android {
       release {
         storeFile = file(keystorePath)
         storePassword = keystorePassword
-        keyAlias = keyAlias
+        keyAlias = signingAlias
         keyPassword = keyAliasPassword
       }
     }
@@ -65,5 +65,28 @@ android {
 
 dependencies {
   implementation 'androidx.appcompat:appcompat:1.7.0'
-  implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.20'
+  implementation 'androidx.webkit:webkit:1.12.1'
+  implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
 }
+
+android {
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions { jvmTarget = '17' }
+  sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/home'))
+}
+
+tasks.register('syncHome', Sync) {
+  into layout.buildDirectory.dir('generated/home')
+  from('../../desktop/src') { include 'newtab.css', 'newtab.js' }
+  from('../../desktop/src/newtab.html') {
+    filter { line -> line.replace('<meta charset="utf-8" />', '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">')
+                         .replace(' autofocus', '')
+                         .replace('<script src="newtab.js">', '<script src="vitro-core.js"></script><script src="mobile.js"></script><script src="newtab.js">') }
+  }
+  from('../../shared/assets/vitro-droplet.svg') { rename { 'logo.svg' } }
+  from('../../shared/js/vitro-core.js')
+}
+preBuild.dependsOn syncHome

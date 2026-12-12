@@ -1,0 +1,46 @@
+name: Test builds
+on:
+  push:
+    branches: [arena/7f78ab61-vitro]
+    paths: ['android/**', 'desktop/**', 'shared/**', '.github/workflows/preview.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Assemble test APK
+        working-directory: android
+        shell: bash
+        env:
+          STORE: ${{ secrets.VITRO_KEYSTORE_BASE64 }}
+          VITRO_KEYSTORE_PASSWORD: ${{ secrets.VITRO_KEYSTORE_PASSWORD }}
+          VITRO_KEY_ALIAS: ${{ secrets.VITRO_KEY_ALIAS }}
+          VITRO_KEY_ALIAS_PASSWORD: ${{ secrets.VITRO_KEY_ALIAS_PASSWORD }}
+        run: |
+          if [ -n "$STORE" ]; then
+            export VITRO_KEYSTORE="$RUNNER_TEMP/vitro.jks"
+            printf '%s' "$STORE" | base64 -d > "$VITRO_KEYSTORE"
+            echo '::notice::Configured Android signing key'
+          else
+            echo '::notice::Temporary preview certificate, not an upgrade channel'
+          fi
+          gradle assembleRelease --console=plain 2>&1 | tee "$RUNNER_TEMP/android.txt"
+          cp app/build/outputs/apk/release/Vitro-android.apk .
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Vitro-android.apk
+      - if: failure()
+        run: tail -55 "$RUNNER_TEMP/android.txt" | while read -r line; do echo "::notice::$line"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vitro-Android
+          path: android/Vitro-android.apk
+          if-no-files-found: error
+          retention-days: 30

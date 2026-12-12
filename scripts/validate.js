@@ -88,7 +88,7 @@ for (const asset of [
 
 // Kotlin: check for the gradle build scripts
 const kt = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/com/vitro/shell/MainActivity.kt'), 'utf8');
-for (const token of ['class MainActivity', 'shouldInterceptRequest', 'enableEdgeToEdge', 'FLAG_SHOW_WALLPAPER', 'onPageLoaded']) {
+for (const token of ['class MainActivity', 'shouldInterceptRequest', 'enableEdgeToEdge', 'onProgressChanged', 'updates.resume()']) {
   if (!kt.includes(token)) fail(`MainActivity.kt missing token: ${token}`);
 }
 ok('kotlin structure tokens present');

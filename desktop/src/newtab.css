@@ -94,3 +94,8 @@ button:hover {
   background: var(--ink);
   color: var(--pill);
 }
+@media (max-width: 479px) {
+  main { width: calc(100vw - 92px); }
+  form { padding-left: 12px; gap: 6px; }
+  input { font-size: clamp(11px, 3.2vw, 15px); }
+}
