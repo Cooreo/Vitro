@@ -4,16 +4,39 @@
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;" />
+  <meta name="color-scheme" content="dark" />
   <title>Vitro — address</title>
   <link rel="stylesheet" href="bar.css" />
 </head>
 <body>
-  <form class="bar" id="form" autocomplete="off">
-    <span class="badge" id="badge">⌘</span>
-    <input id="input" type="text" spellcheck="false" autocomplete="off"
-           placeholder="Search, URL, or bang (!yt, !gh, !w)" aria-label="Address and search" />
-    <span class="hint" id="hint"></span>
-  </form>
+  <!-- The whole view is the bar: it is only ever as large as what is visible,
+       and the main process hides it (zero bounds) when closed. -->
+  <div class="blob" id="blob">
+    <div class="blob-goo" aria-hidden="true">
+      <svg width="0" height="0" focusable="false">
+        <defs>
+          <filter id="bar-goo" x="-20%" y="-40%" width="140%" height="180%" color-interpolation-filters="sRGB">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur" />
+            <feColorMatrix in="blur" mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -8" result="goo" />
+          </filter>
+        </defs>
+      </svg>
+      <div class="goo-back" id="goo-back"></div>
+    </div>
+
+    <form class="bar" id="form" autocomplete="off">
+      <span class="badge" id="badge" aria-hidden="true">
+        <svg class="icon-lock" viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>
+        <svg class="icon-bang" viewBox="0 0 24 24"><path d="M12 5.5v9"/><circle cx="12" cy="18.2" r="1.1" fill="currentColor" stroke="none"/></svg>
+        <svg class="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.6 15.6 3.9 3.9"/></svg>
+      </span>
+      <input id="input" type="text" spellcheck="false" autocomplete="off"
+             placeholder="Search, URL, or bang — !yt, !gh, !w" aria-label="Address and search" />
+      <span class="hint" id="hint"></span>
+      <span class="zoom" id="zoom" hidden></span>
+    </form>
+  </div>
   <script src="bar.js"></script>
 </body>
 </html>

@@ -62,6 +62,13 @@
   };
 
   const fileStore = new Map();
+  const cryptoShim = {
+    createHash: () => ({
+      update() { return this; },
+      digest: () => 'h'.repeat(20),
+    }),
+  };
+
   const fsShim = {
     existsSync: (p) => fileStore.has(p),
     mkdirSync: () => {},
@@ -89,6 +96,7 @@
       if (spec === 'node:path') return pathShim;
       if (spec === 'node:fs') return fsShim;
       if (spec === 'node:url') return { URL };
+      if (spec === 'node:crypto') return cryptoShim;
       if (spec.startsWith('./') || spec.startsWith('../')) {
         let target2 = normalize(`${dir}/${spec}`);
         let target = normalize(`${dir}/${spec}`);

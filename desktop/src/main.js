@@ -22,7 +22,7 @@ const {
 const {
   COLORS, MIN_WIDTH, MIN_HEIGHT, DEFAULT_WIDTH, DEFAULT_HEIGHT, ZOOM_FACTORS, DEFAULT_ZOOM,
 } = require('./constants');
-const { computeLayout, sameBounds, BAR_HEIGHT } = require('./layout');
+const { computeLayout, sameBounds, BAR_HEIGHT, FIND_WIDTH } = require('./layout');
 const Store = require('./store');
 const { Tab } = require('./tab');
 const { accelFor } = require('./keys');
@@ -37,9 +37,9 @@ const NEWTAB_FILE = path.join(UI_DIR, 'newtab.html');
 const ENV = (typeof process !== 'undefined' && process.env) || (typeof window !== 'undefined' && window.__VITRO_HOST__ && window.__VITRO_HOST__.VITRO_ENV) || {};
 
 const isDev = !app.isPackaged || ENV.VITRO_DEV === '1';
+const isSmoke = ENV.VITRO_SMOKE === '1';
 /* The new-tab route. Overridable so the smoke test can point it at a local server. */
 const HOME_PAGE_URL = ENV.VITRO_HOME_URL || HOME_URL;
-const isSmoke = ENV.VITRO_SMOKE === '1';
 
 /* ------------------------------------------------------------------ */
 /* CLI switches                                                        */
@@ -74,9 +74,11 @@ const STATE = {
   win: null,
   uiWc: null,          // the window document: rail, tabs, nav, window buttons
   barView: null,       // command bar overlay (opaque, hidden when closed)
+  findView: null,      // find bar overlay (opaque, hidden when closed)
   barOpen: false,
   tabs: [],
   activeId: null,
+  findOpen: false,
   nextTabId: 1,
   layout: null,
   recentlyClosed: [],
@@ -152,11 +154,14 @@ function activeTab() {
   return findTab(STATE.activeId);
 }
 
+const favicons = require('./favicons');
+
 function tabSummary(t) {
   return {
     id: t.id,
     title: t.title || 'New tab',
     url: t.url === HOME_URL ? 'vitro://newtab' : t.url,
+    icon: favicons.urlFor(t.url),
     loading: t.loading,
     canGoBack: t.canGoBack,
     canGoForward: t.canGoForward,
@@ -194,6 +199,13 @@ function buildUiState() {
 }
 
 let uiQueued = false;
+function warmIcon(tab) {
+  if (!tab || !tab.url || isInternalUrl(tab.url)) return;
+  favicons.ensure(tab.url, net.fetch).then((url) => {
+    if (url) publishUi();
+  }).catch(() => {});
+}
+
 function publishUi() {
   if (uiQueued) return;
   uiQueued = true;
@@ -203,6 +215,7 @@ function publishUi() {
     const state = buildUiState();
     sendUi('ui:state', state);
     if (STATE.barOpen) sendBar('bar:state', state);
+    if (STATE.findOpen) publishFind();
   });
 }
 
@@ -218,7 +231,9 @@ function applyLayout() {
   const win = STATE.win;
   if (!win || win.isDestroyed()) return;
   const [width, height] = win.getContentSize();
-  const layout = computeLayout({ width, height, barOpen: STATE.barOpen, barHeight: BAR_HEIGHT });
+  const layout = computeLayout({
+    width, height, barOpen: STATE.barOpen, barHeight: BAR_HEIGHT, findOpen: STATE.findOpen,
+  });
   STATE.layout = layout;
 
   const tab = activeTab();
@@ -234,6 +249,17 @@ function applyLayout() {
     } else {
       bar.setVisible(false);
       bar.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    }
+  }
+
+  const find = STATE.findView;
+  if (find && !find.webContents.isDestroyed()) {
+    if (layout.find) {
+      if (!sameBounds(find.getBounds(), layout.find)) find.setBounds(layout.find);
+      find.setVisible(true);
+    } else {
+      find.setVisible(false);
+      find.setBounds({ x: 0, y: 0, width: 0, height: 0 });
     }
   }
 }
@@ -259,12 +285,43 @@ function createBarView() {
   view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
   STATE.win.contentView.addChildView(view);
   STATE.barView = view;
-  registerShortcutsFor(view.webContents);
   const url = `file://${path.join(UI_DIR, 'bar.html').replace(/\\/g, '/')}`;
   view.webContents.loadURL(url).catch(() => { /* ignore */ });
   view.webContents.on('did-finish-load', () => { if (STATE.barOpen) publishBar(); });
   view.webContents.on('render-process-gone', () => closeBar());
   return view;
+}
+
+function createFindView() {
+  const view = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-find.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+      devTools: isDev,
+      backgroundThrottling: false,
+    },
+  });
+  view.setBackgroundColor(COLORS.window);
+  view.setVisible(false);
+  view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+  STATE.win.contentView.addChildView(view);
+  STATE.findView = view;
+  view.webContents.loadURL(`file://${path.join(UI_DIR, 'find.html').replace(/\\/g, '/')}`).catch(() => {});
+  view.webContents.on('did-finish-load', () => { if (STATE.findOpen) publishFind(); });
+  view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return view;
+}
+
+function publishFind() {
+  const view = STATE.findView;
+  if (!view || view.webContents.isDestroyed()) return;
+  const tab = activeTab();
+  try {
+    view.webContents.send('find:state', { find: tab ? tab.find : { open: false, text: '', result: null } });
+  } catch (_) { /* ignore */ }
 }
 
 function openBar(mode) {
@@ -411,7 +468,6 @@ function addTab({ url = HOME_URL, background = false, index = null, geometry = n
   });
 
   tab.view.webContents.data.tabId = tab.id;
-  registerShortcutsFor(tab.view.webContents);
   win.contentView.addChildView(tab.view);
   tab.view.setBounds(STATE.layout ? STATE.layout.page : { x: 0, y: 0, width: 0, height: 0 });
   tab.view.setVisible(false);
@@ -421,6 +477,9 @@ function addTab({ url = HOME_URL, background = false, index = null, geometry = n
 
   if (!background || STATE.activeId == null) activateTab(tab.id);
   applyLayout();
+  tab.view.webContents.on('did-navigate', () => warmIcon(tab));
+  tab.view.webContents.on('did-navigate-in-page', (_e, _url, isMain) => { if (isMain) warmIcon(tab); });
+  tab.view.webContents.on('page-title-updated', () => warmIcon(tab));
   publishUi();
   saveSessionDebounced();
   return tab;
@@ -437,6 +496,7 @@ function activateTab(id, { focus = true } = {}) {
   const tab = findTab(id);
   if (!tab) return;
   STATE.activeId = tab.id;
+  if (STATE.findOpen) setTimeout(publishFind, 0);
   detachInactiveViews();
   applyLayout();
   if (focus && !STATE.barOpen) {
@@ -535,10 +595,16 @@ function stepZoom(direction) {
 
 function openFind() {
   const tab = activeTab();
-  if (!tab) return;
+  if (!tab || !STATE.findView) return;
+  const wasOpen = STATE.findOpen;
+  STATE.findOpen = true;
   tab.openFind();
+  // The bar takes the top-right corner as its own view, sized to itself only.
+  applyLayout();
+  STATE.findView.webContents.focus();
+  sendFind('find:open', { text: tab.find.text || '' });
+  if (!wasOpen) STATE.findView.webContents.send('find:state', { find: tab.find });
   publishUi();
-  sendUi('ui:focus-find');
 }
 
 function stepFind(direction) {
@@ -548,10 +614,21 @@ function stepFind(direction) {
 }
 
 function closeFind() {
+  if (!STATE.findOpen) return;
+  STATE.findOpen = false;
   const tab = activeTab();
-  if (!tab) return;
-  tab.closeFind();
+  if (tab) tab.closeFind();
+  applyLayout();
+  if (tab && tab.view) {
+    try { tab.view.webContents.focus(); } catch (_) { /* ignore */ }
+  }
   publishUi();
+}
+
+function sendFind(channel, payload) {
+  const view = STATE.findView;
+  if (!view || view.webContents.isDestroyed()) return;
+  try { view.webContents.send(channel, payload); } catch (_) { /* ignore */ }
 }
 
 /* ------------------------------------------------------------------ */
@@ -718,57 +795,96 @@ function toggleFullScreen() {
 
 function shortcutTable() {
   return [
-    { accel: 'Ctrl+T', run: () => addTab({ url: HOME_URL }) },
-    { accel: 'Ctrl+W', run: closeActiveTab },
-    { accel: 'Ctrl+Shift+T', run: reopenClosedTab },
-    { accel: 'Ctrl+L', run: () => openOrFocusBar('url') },
-    { accel: 'Ctrl+K', run: () => openOrFocusBar('url') },
-    { accel: 'Ctrl+F', run: openFind },
-    { accel: 'Ctrl+R', run: () => { const t = activeTab(); if (t) t.reload(); } },
-    { accel: 'Ctrl+Shift+R', run: () => { const t = activeTab(); if (t) t.reloadIgnoringCache(); } },
-    { accel: 'Ctrl+=', run: () => stepZoom(1) },
-    { accel: 'Ctrl+-', run: () => stepZoom(-1) },
-    { accel: 'Ctrl+0', run: () => setZoomForActive(DEFAULT_ZOOM) },
-    { accel: 'Ctrl+Tab', run: () => cycleTab(1) },
-    { accel: 'Ctrl+Shift+Tab', run: () => cycleTab(-1) },
-    { accel: 'Ctrl+Shift+PgUp', run: () => moveTab(-1) },
-    { accel: 'Ctrl+Shift+PgDown', run: () => moveTab(1) },
-    { accel: 'Alt+Left', run: () => { const t = activeTab(); if (t) t.goBack(); } },
-    { accel: 'Alt+Right', run: () => { const t = activeTab(); if (t) t.goForward(); } },
-    { accel: 'F5', run: () => { const t = activeTab(); if (t) t.reload(); } },
-    { accel: 'F11', run: toggleFullScreen },
-    { accel: 'F12', run: toggleDevTools, dev: true },
-    { accel: 'Ctrl+Shift+I', run: toggleDevTools, dev: true },
-    { accel: 'Ctrl+1', run: () => activateTabByIndex(1) },
-    { accel: 'Ctrl+2', run: () => activateTabByIndex(2) },
-    { accel: 'Ctrl+3', run: () => activateTabByIndex(3) },
-    { accel: 'Ctrl+4', run: () => activateTabByIndex(4) },
-    { accel: 'Ctrl+5', run: () => activateTabByIndex(5) },
-    { accel: 'Ctrl+6', run: () => activateTabByIndex(6) },
-    { accel: 'Ctrl+7', run: () => activateTabByIndex(7) },
-    { accel: 'Ctrl+8', run: () => activateTabByIndex(8) },
-    { accel: 'Ctrl+9', run: activateLastTab },
+    { accel: 'Ctrl+T', label: 'New tab', run: () => addTab({ url: HOME_URL }) },
+    { accel: 'Ctrl+W', label: 'Close tab', run: closeActiveTab },
+    { accel: 'Ctrl+Shift+T', label: 'Reopen closed tab', run: reopenClosedTab },
+    { accel: 'Ctrl+L', label: 'Focus address bar', run: () => openOrFocusBar('url') },
+    { accel: 'Ctrl+K', label: 'Focus address bar', run: () => openOrFocusBar('url') },
+    { accel: 'Ctrl+F', label: 'Find in page', run: openFind },
+    { accel: 'Ctrl+R', label: 'Reload', run: () => { const t = activeTab(); if (t) t.reload(); } },
+    { accel: 'Ctrl+Shift+R', label: 'Reload ignoring cache', run: () => { const t = activeTab(); if (t) t.reloadIgnoringCache(); } },
+    { accel: 'Ctrl+=', label: 'Zoom in', run: () => stepZoom(1) },
+    { accel: 'Ctrl+-', label: 'Zoom out', run: () => stepZoom(-1) },
+    { accel: 'Ctrl+0', label: 'Actual size', run: () => setZoomForActive(DEFAULT_ZOOM) },
+    { accel: 'Ctrl+Tab', label: 'Next tab', run: () => cycleTab(1), macAccel: 'CmdOrCtrl+Alt+Right' },
+    { accel: 'Ctrl+Shift+Tab', label: 'Previous tab', run: () => cycleTab(-1), macAccel: 'CmdOrCtrl+Alt+Left' },
+    { accel: 'Ctrl+Shift+]', label: 'Next tab', run: () => cycleTab(1) },
+    { accel: 'Ctrl+Shift+[', label: 'Previous tab', run: () => cycleTab(-1) },
+    { accel: 'Ctrl+Shift+PgUp', label: 'Move tab left', run: () => moveTab(-1) },
+    { accel: 'Ctrl+Shift+PgDown', label: 'Move tab right', run: () => moveTab(1) },
+    { accel: 'Alt+Left', label: 'Back', run: () => { const t = activeTab(); if (t) t.goBack(); } },
+    { accel: 'Alt+Right', label: 'Forward', run: () => { const t = activeTab(); if (t) t.goForward(); } },
+    { accel: 'F5', label: 'Reload page', run: () => { const t = activeTab(); if (t) t.reload(); } },
+    { accel: 'F11', label: 'Full screen', run: toggleFullScreen },
+    { accel: 'F12', label: 'Developer tools', run: toggleDevTools, dev: true },
+    { accel: 'Ctrl+Shift+I', label: 'Developer tools', run: toggleDevTools, dev: true },
+    { accel: 'Ctrl+1', label: 'Tab 1', run: () => activateTabByIndex(1) },
+    { accel: 'Ctrl+2', label: 'Tab 2', run: () => activateTabByIndex(2) },
+    { accel: 'Ctrl+3', label: 'Tab 3', run: () => activateTabByIndex(3) },
+    { accel: 'Ctrl+4', label: 'Tab 4', run: () => activateTabByIndex(4) },
+    { accel: 'Ctrl+5', label: 'Tab 5', run: () => activateTabByIndex(5) },
+    { accel: 'Ctrl+6', label: 'Tab 6', run: () => activateTabByIndex(6) },
+    { accel: 'Ctrl+7', label: 'Tab 7', run: () => activateTabByIndex(7) },
+    { accel: 'Ctrl+8', label: 'Tab 8', run: () => activateTabByIndex(8) },
+    { accel: 'Ctrl+9', label: 'Last tab', run: activateLastTab },
   ];
 }
 
 /**
- * Register the shortcut table with each tab's web contents. `registerShortcut`
- * is per-WebContents, so we keep this in sync with the table instead of
- * relying on a browser accelerator the page could swallow.
+ * Shortcuts are registered twice on purpose:
+ *
+ *  1. as hidden application-menu accelerators — Electron routes these to the
+ *     focused WebContents, which is what makes them work while a page has
+ *     focus (the old build could not do this);
+ *  2. as a `before-input-event` fallback for keys a page might swallow.
+ *
+ * `runAction` de-duplicates, so one key press never runs an action twice.
  */
-function registerShortcutsFor(wc) {
-  if (!wc || wc.isDestroyed()) return;
-  for (const entry of shortcutTable()) {
-    if (entry.dev && !isDev) continue;
-    try {
-      wc.registerShortcut(entry.accel, () => {
-        try { entry.run(); } catch (err) { console.warn('[vitro] shortcut failed', entry.accel, err && err.message); }
-      });
-    } catch (err) {
-      console.warn('[vitro] could not register', entry.accel, err && err.message);
-    }
+let lastRun = { accel: '', at: 0 };
+
+function runAction(accel, entry) {
+  const now = Date.now();
+  if (lastRun.accel === accel && now - lastRun.at < 120) return;
+  lastRun = { accel, at: now };
+  try { entry.run(); } catch (err) { console.warn('[vitro] shortcut failed', accel, err && err.message); }
+}
+
+const MENU_KEYS = {
+  Ctrl: 'CmdOrCtrl',
+};
+
+function toElectronAccel(accel) {
+  return accel
+    .split('+')
+    .map(part => (MENU_KEYS[part] ? MENU_KEYS[part] : part))
+    .join('+')
+    .replace(/\+PgUp$/, '+PageUp')
+    .replace(/\+PgDown$/, '+PageDown')
+    .replace(/\+=/, '+Plus')
+    .replace(/\+Return$/, '+Enter');
+}
+
+function menuAccelFor(entry) {
+  if (process.platform === 'darwin' && entry.macAccel) return entry.macAccel;
+  return toElectronAccel(entry.accel);
+}
+
+function buildAppMenu() {
+  const items = shortcutTable()
+    .filter(entry => !entry.dev || isDev)
+    .map(entry => ({
+      label: entry.label || entry.accel,
+      accelerator: menuAccelFor(entry),
+      click: () => runAction(entry.accel, entry),
+    }));
+  const template = process.platform === 'darwin'
+    ? [{ role: 'appMenu' }, { label: 'Navigate', submenu: items }, { role: 'editMenu' }, { role: 'windowMenu' }]
+    : [{ label: 'Navigate', submenu: items }];
+  try {
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  } catch (err) {
+    console.warn('[vitro] could not install the shortcut menu:', err && err.message);
   }
-  STATE.shortcutsRegistered = (STATE.shortcutsRegistered || 0) + 1;
 }
 
 function openOrFocusBar(mode) {
@@ -791,10 +907,11 @@ function installInputFallback() {
       if (!accel) return;
       const match = shortcutTable().find(s => s.accel === accel && (!s.dev || isDev));
       if (!match) return;
-      // The command bar handles its own close/arrow keys through the page.
+      // Overlays handle their own Escape / Enter / arrows.
       if (STATE.barOpen && accel === 'Escape') return;
+      if (STATE.findOpen && accel === 'Escape') return;
       event.preventDefault();
-      try { match.run(); } catch (err) { console.warn('[vitro] shortcut failed', accel, err && err.message); }
+      runAction(match.accel, match);
     });
   });
 }
@@ -875,6 +992,7 @@ function createWindow() {
 
 
   createBarView();
+  createFindView();
 
   win.once('ready-to-show', () => {
     if (win.isDestroyed()) return;
@@ -923,7 +1041,7 @@ function createWindow() {
   win.on('session-end', () => { try { saveSession(); } catch (_) { /* ignore */ } });
 
   // Register the global accelerator table for this window's contents.
-  registerShortcutsFor(win.webContents);
+  buildAppMenu();
   return win;
 }
 
@@ -946,6 +1064,7 @@ function restoreSession(sessionState) {
 function registerIpc() {
   const fromUi = (event) => STATE.uiWc && event.sender === STATE.uiWc;
   const fromBar = (event) => STATE.barView && event.sender === STATE.barView.webContents;
+  const fromFind = (event) => STATE.findView && event.sender === STATE.findView.webContents;
   const allowed = (event) => fromUi(event) || fromBar(event);
 
   ipcMain.handle('ui:get-state', (event) => (allowed(event) ? buildUiState() : null));
@@ -1022,10 +1141,11 @@ function registerIpc() {
   });
 
   ipcMain.on('find:open', (event) => { if (fromUi(event)) openFind(); });
-  ipcMain.on('find:step', (event, dir) => { if (allowed(event)) stepFind(dir > 0 ? 1 : -1); });
-  ipcMain.on('find:close', (event) => { if (allowed(event)) closeFind(); });
+  ipcMain.on('find:step', (event, dir) => { if (allowed(event) || fromFind(event)) stepFind(dir > 0 ? 1 : -1); });
+  ipcMain.on('find:close', (event) => { if (allowed(event) || fromFind(event)) closeFind(); });
+  ipcMain.on('find:blur', (event) => { if (fromFind(event)) closeFind(); });
   ipcMain.on('find:query', (event, text) => {
-    if (!allowed(event)) return;
+    if (!fromFind(event) && !fromUi(event)) return;
     const tab = activeTab();
     if (tab) tab.findInPage(String(text || ''));
   });
@@ -1097,6 +1217,27 @@ async function startSmokeFixture() {
   }
 }
 
+/**
+ * `vitro://` serves the new-tab page; `vitro-asset://` is a narrow, read-only
+ * file handler used by the UI for cached favicons (CSP-safe, no http images).
+ */
+function registerAssetProtocol() {
+  favicons.setCacheDir(path.join(app.getPath('userData'), 'favicons'));
+  try {
+    protocol.handle('vitro-asset', (request) => {
+      const name = String(request.url || '').replace(/^vitro-asset:\/\//i, '').replace(/[?#].*$/, '');
+      if (!/^[a-z0-9._-]+\.(ico|png|jpg|jpeg|svg|webp)$/i.test(name)) {
+        return new Response('Not found', { status: 404 });
+      }
+      const file = path.join(ICON_DIR, name);
+      if (!fs.existsSync(file)) return new Response('Not found', { status: 404 });
+      return net.fetch('file://' + file.split(path.sep).join('/'));
+    });
+  } catch (err) {
+    console.warn('[vitro] could not register asset protocol:', err && err.message);
+  }
+}
+
 function registerNewTabProtocol(sess) {
   try {
     protocol.handle('vitro', (request) => {
@@ -1132,6 +1273,7 @@ app.whenReady().then(async () => {
 
   const sess = configureSession(session.fromPartition(PARTITION));
   registerNewTabProtocol(sess);
+  registerAssetProtocol();
   await startSmokeFixture();
 
   registerIpc();
@@ -1168,6 +1310,6 @@ process.on('unhandledRejection', (err) => {
 
 module.exports = {
   __testing: {
-    STATE, computeLayout, shortcutTable, buildUiState,
+    STATE, computeLayout, shortcutTable, buildUiState, toElectronAccel, menuAccelFor,
   },
 };

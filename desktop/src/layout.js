@@ -18,7 +18,11 @@ const BAR_HEIGHT = 56;
 const BAR_MARGIN_X = 14;
 const BAR_MARGIN_TOP = 12;
 
-function computeLayout({ width, height, barOpen = false, barHeight = BAR_HEIGHT }) {
+const FIND_WIDTH = 336;
+const FIND_HEIGHT = 40;
+const FIND_INSET = 14;
+
+function computeLayout({ width, height, barOpen = false, barHeight = BAR_HEIGHT, findOpen = false }) {
   const w = Math.max(0, Math.round(width));
   const h = Math.max(0, Math.round(height));
 
@@ -42,7 +46,18 @@ function computeLayout({ width, height, barOpen = false, barHeight = BAR_HEIGHT 
     };
   }
 
-  return { rail, page, bar };
+  let find = null;
+  if (findOpen) {
+    const findWidth = Math.max(0, Math.min(FIND_WIDTH, page.width - FIND_INSET * 2));
+    find = {
+      x: RAIL_WIDTH + FIND_INSET,
+      y: Math.min(FIND_INSET, Math.max(0, page.height - FIND_HEIGHT)),
+      width: findWidth,
+      height: Math.min(FIND_HEIGHT, page.height),
+    };
+  }
+
+  return { rail, page, bar, find };
 }
 
 function sameBounds(a, b) {
@@ -50,4 +65,6 @@ function sameBounds(a, b) {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-module.exports = { computeLayout, sameBounds, BAR_HEIGHT, BAR_MARGIN_X, BAR_MARGIN_TOP };
+module.exports = {
+  computeLayout, sameBounds, BAR_HEIGHT, BAR_MARGIN_X, BAR_MARGIN_TOP, FIND_WIDTH, FIND_HEIGHT,
+};

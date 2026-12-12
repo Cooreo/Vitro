@@ -22,6 +22,8 @@
     views: {},
     barBounds: null,
     barVisible: false,
+    findBounds: null,
+    findVisible: false,
     logs: [],
     ipc: [],
   };
@@ -42,6 +44,11 @@
   barFrame.id = 'bar-iframe';
   barFrame.style.cssText = 'position:absolute;border:0;background:#08090b;display:none';
   scene.appendChild(barFrame);
+
+  const findFrame = document.createElement('iframe');
+  findFrame.id = 'find-iframe';
+  findFrame.style.cssText = 'position:absolute;border:0;background:#08090b;display:none';
+  scene.appendChild(findFrame);
 
   const pageLayer = document.createElement('div');
   pageLayer.id = 'page-layer';
@@ -158,6 +165,18 @@
       }, { once: true });
     },
 
+    registerFind(view) {
+      const child = { wc: view.webContents, kind: 'find', frame: findFrame, ready: false };
+      children.set(child.wc.id, child);
+      view.webContents.__child = child;
+      loadFrame(findFrame, 'ui/find.html', 'src/preload-find.js');
+      findFrame.addEventListener('load', () => {
+        child.ready = true;
+        view.webContents._url = `${baseUrl}ui/find.html`;
+        view.webContents.emit('did-finish-load');
+      }, { once: true });
+    },
+
     registerBar(view) {
       const child = { wc: view.webContents, kind: 'bar', frame: barFrame, ready: false };
       children.set(child.wc.id, child);
@@ -191,6 +210,9 @@
       if (wc.kind === 'bar') {
         OUT.barBounds = b;
         rectStyle(barFrame, b);
+      } else if (wc.kind === 'find') {
+        OUT.findBounds = b;
+        rectStyle(findFrame, b);
       } else if (wc.kind === 'tab') {
         const id = wc.data.tabId;
         OUT.views[id] = OUT.views[id] || {};
@@ -206,6 +228,10 @@
         OUT.barVisible = visible;
         barFrame.style.display = visible ? 'block' : 'none';
         if (!visible) OUT.barBounds = { x: 0, y: 0, width: 0, height: 0 };
+      } else if (wc.kind === 'find') {
+        OUT.findVisible = visible;
+        findFrame.style.display = visible ? 'block' : 'none';
+        if (!visible) OUT.findBounds = { x: 0, y: 0, width: 0, height: 0 };
       } else if (wc.kind === 'tab') {
         const id = wc.data.tabId;
         OUT.views[id] = OUT.views[id] || {};

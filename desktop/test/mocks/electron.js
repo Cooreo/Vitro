@@ -264,11 +264,13 @@ class BrowserWindow {
         view.parent = this;
         const preloadPath = (view.options.webPreferences && view.options.webPreferences.preload) || '';
         view.kind = /preload-bar/.test(preloadPath) ? 'bar'
-          : (/preload-ui/.test(preloadPath) ? 'shell' : 'tab');
+          : (/preload-find/.test(preloadPath) ? 'find'
+            : (/preload-ui/.test(preloadPath) ? 'shell' : 'tab'));
         view.webContents.kind = view.kind;
         view.webContents.data.tabId = view.webContents.data.tabId || view.id;
         this.contentView.children.push(view);
         if (view.kind === 'bar' && host() && host().registerBar) host().registerBar(view);
+        if (view.kind === 'find' && host() && host().registerFind) host().registerFind(view);
       },
       removeChildView: (view) => {
         const at = this.contentView.children.indexOf(view);
@@ -363,8 +365,19 @@ const ipcMain = {
 
 class Menu {
   constructor() { this.items = []; }
-  static buildFromTemplate(items) { const m = new Menu(); m.items = items; return m; }
-  static setApplicationMenu() {}
+  static buildFromTemplate(items) {
+    const m = new Menu();
+    m.items = items;
+    const collect = (list) => {
+      for (const item of list || []) {
+        if (item.accelerator) STATE.shortcuts.push(item.accelerator);
+        if (item.submenu) collect(item.submenu);
+      }
+    };
+    collect(items);
+    return m;
+  }
+  static setApplicationMenu(menu) { STATE.menu = menu; }
   popup() {}
 }
 

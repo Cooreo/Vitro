@@ -1,10 +1,18 @@
-/* Step 1/2: plain opaque command bar. Blob styling lands in step 3. */
+/* =====================================================================
+   Command bar — a droplet stretched out of the rail.
+
+   Opaque by design: this is its own WebContentsView and it sits on top of the
+   page, so a transparent background would eat clicks. The goo layer is a solid
+   shape behind the crisp input row.
+   ===================================================================== */
+
 :root {
-  --surface: #151a20;
-  --surface-hi: #1b222a;
-  --text: #e8eef5;
-  --dim: #8d98a6;
+  --surface: #12161c;
+  --surface-hi: #1a2028;
+  --ink: #eaf1f8;
+  --dim: #7f8b9c;
   --accent: #5ee6ff;
+  --spring: cubic-bezier(0.22, 1.2, 0.36, 1);
 }
 
 * { box-sizing: border-box; }
@@ -12,29 +20,75 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: #08090b;
-  color: var(--text);
-  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   overflow: hidden;
+  background: #08090b;         /* never transparent */
+  color: var(--ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.blob {
+  position: relative;
+  height: 100%;
+  padding: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.blob-goo {
+  position: absolute;
+  inset: 0;
+  filter: url(#bar-goo);
+  pointer-events: none;
+}
+
+/* Solid backing shape: the "resting" part of the stretch. */
+.goo-back {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 44px;                 /* the droplet at rest, near the rail */
+  bottom: 6px;
+  background: var(--surface-hi);
+  border-radius: 22px;
+  transform-origin: left center;
+  transition: width 220ms var(--spring), border-radius 220ms var(--spring);
 }
 
 .bar {
+  position: relative;
+  z-index: 1;
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 100%;
-  padding: 0 12px;
+  gap: 9px;
+  margin: 6px 0;
+  padding: 0 14px 0 10px;
   background: var(--surface);
-  border: 1px solid #2a323c;
-  border-radius: 12px;
+  border-radius: 22px;
+  border: 1px solid #222a34;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+  animation: stretch 200ms var(--spring);
 }
 
 .badge {
-  width: 18px;
-  color: var(--accent);
-  font-size: 12px;
-  text-align: center;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  flex: none;
 }
+
+.badge svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: none; }
+.badge .icon-lock { display: block; }
+body[data-mode="bang"] .badge .icon-lock,
+body[data-mode="bang"] .badge .icon-search { display: none; }
+body[data-mode="bang"] .badge .icon-bang { display: block; color: var(--accent); }
+body[data-mode="search"] .badge .icon-lock { display: none; }
+body[data-mode="search"] .badge .icon-search { display: block; }
+body[data-insecure="true"] .badge .icon-lock { color: var(--dim); opacity: 0.6; }
 
 #input {
   flex: 1;
@@ -42,19 +96,38 @@ html, body {
   height: 100%;
   border: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 14.5px;
   outline: none;
+  user-select: text;
 }
 
-#input::selection { background: rgba(94, 230, 255, 0.3); }
+#input::placeholder { color: #5d6877; }
+#input::selection { background: rgba(94, 230, 255, 0.28); }
 
 .hint {
   color: var(--dim);
-  font-size: 11px;
-  max-width: 45%;
+  font-size: 11.5px;
+  max-width: 46%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.zoom {
+  color: var(--dim);
+  font-size: 11.5px;
+  padding-left: 8px;
+  border-left: 1px solid #26303b;
+}
+.zoom[hidden] { display: none; }
+
+@keyframes stretch {
+  from { transform: scaleX(0.96); opacity: 0.6; }
+  to   { transform: scaleX(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }

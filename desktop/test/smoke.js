@@ -212,7 +212,7 @@ async function runAssertions(server, logs) {
 
   // ---- tabs: open, switch, close via real clicks --------------------------
   const tabsBefore = await ui.eval(`document.querySelectorAll('#tabs .tab').length`);
-  await ui.clickSelector('#rail-bottom .icon-button[title="New tab"]');
+  await ui.clickSelector('#new-tab');
   await sleep(700);
   const tabsAfterNew = await ui.eval(`document.querySelectorAll('#tabs .tab').length`);
   check('real click on + opens a tab', tabsAfterNew === tabsBefore + 1, `${tabsBefore} -> ${tabsAfterNew}`);
@@ -232,19 +232,20 @@ async function runAssertions(server, logs) {
   check('real click on × closes a tab', tabsAfterClose === tabsAfterNew - 1, `${tabsAfterNew} -> ${tabsAfterClose}`);
 
   // ---- navigation + window buttons via real clicks ------------------------
-  await ui.clickSelector('#rail-bottom .icon-button[title="Reload"]');
+  await ui.eval(`document.querySelector('[data-action="reload"]').classList.add('force-open')`);
+  await ui.clickSelector('[data-action="reload"]');
   await sleep(900);
   const afterReload = await ui.eval('window.vitro.testBounds()');
   check('reload button responds and keeps bounds', afterReload && afterReload.bounds && afterReload.bounds.width > 0);
 
-  await ui.clickSelector('#rail-bottom .icon-button[title="Maximize"]');
+  await ui.clickSelector('#btn-maximize');
   await sleep(900);
   const maximized = await ui.eval(`(async () => (await window.vitro.getState()).window.maximized)()`);
   check('maximize button responds', maximized === true);
   const afterMax = await ui.eval('window.vitro.testBounds()');
   check('page view is resized after maximize', afterMax && afterMax.layout && afterMax.layout.page.height > 0);
 
-  await ui.clickSelector('#rail-bottom .icon-button[title="Maximize"]');
+  await ui.clickSelector('#btn-maximize');
   await sleep(700);
 
   const shot2 = await screenshot(ui, '03-after-actions.png');

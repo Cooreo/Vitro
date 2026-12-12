@@ -131,7 +131,7 @@ async function main() {
     // ---- command bar ---------------------------------------------------
     const barState = await page.eval(`(() => {
       const doc = document.querySelector("#shell-iframe").contentDocument;
-      doc.querySelector('#rail-bottom .icon-button[title="Reload"]'); // touch the DOM
+      doc.querySelector('[data-action="reload"]'); // touch the DOM
       return true;
     })()`);
     check('rail DOM is reachable for real clicks', barState === true);
@@ -196,7 +196,7 @@ async function main() {
     const before = await page.eval(`${shellDoc}.querySelectorAll('#tabs .tab').length`);
     const plus = await page.eval(`(() => {
       const d = ${shellDoc};
-      const b = d.querySelector('#rail-bottom .icon-button[title="New tab"]').getBoundingClientRect();
+      const b = d.querySelector('#new-tab').getBoundingClientRect();
       const f = document.querySelector('#shell-iframe').getBoundingClientRect();
       return { x: f.left + b.left + b.width / 2, y: f.top + b.top + b.height / 2 };
     })()`);
@@ -227,22 +227,34 @@ async function main() {
     await sleep(200);
     const closeBtn = await page.eval(`(() => {
       const d = ${shellDoc};
-      const b = d.querySelector('#tabs .tab:last-child .close').getBoundingClientRect();
+      const el = d.querySelector('#tabs .tab:last-child .close');
+      const b = el.getBoundingClientRect();
       const f = document.querySelector('#shell-iframe').getBoundingClientRect();
-      return { x: f.left + b.left + b.width / 2, y: f.top + b.top + b.height / 2, w: b.width };
+      return {
+        x: f.left + b.left + b.width / 2, y: f.top + b.top + b.height / 2, w: b.width,
+        opacity: getComputedStyle(el).opacity, pe: getComputedStyle(el).pointerEvents,
+      };
     })()`);
     check('close button is reachable on hover', closeBtn.w > 0, closeBtn);
     await page.click(closeBtn.x, closeBtn.y);
     await sleep(600);
     const closedCount = await page.eval(`${shellDoc}.querySelectorAll('#tabs .tab').length`);
+    if (closedCount !== after - 1) {
+      const debug = await page.eval(`(() => {
+        const d = ${shellDoc};
+        const el = d.elementFromPoint(${Math.round(closeBtn.x)} - document.querySelector('#shell-iframe').getBoundingClientRect().left, ${Math.round(closeBtn.y)} - document.querySelector('#shell-iframe').getBoundingClientRect().top);
+        return { hit: el ? el.className + '|' + el.tagName : null, ipc: window.__VITRO_OUT__.ipc.slice(-4) };
+      })()`);
+      console.log('[debug] close click:', JSON.stringify(debug));
+    }
     check('real click on × closes a tab', closedCount === after - 1, `${after} -> ${closedCount}`);
 
-    const navBefore = await page.eval(`${shellDoc}.querySelector('#rail-bottom .icon-button[title="Reload"], #rail-bottom .icon-button[title="Stop"]') !== null`);
-    check('reload/stop button rendered', navBefore);
+    const navBefore = await page.eval(`${shellDoc}.querySelector('[data-action="reload"]') !== null`);
+    check('reload/stop droplet rendered', navBefore);
 
     const maxClicked = await page.eval(`(() => {
       const d = ${shellDoc};
-      const b = d.querySelector('#rail-bottom .icon-button[title="Maximize"]').getBoundingClientRect();
+      const b = d.querySelector('#btn-maximize').getBoundingClientRect();
       const f = document.querySelector('#shell-iframe').getBoundingClientRect();
       return { x: f.left + b.left + b.width / 2, y: f.top + b.top + b.height / 2 };
     })()`);
@@ -255,13 +267,17 @@ async function main() {
 
     // ---- session + shortcuts -------------------------------------------
     const shortcuts = await page.eval('window.__MOCK_STATE__.shortcuts.slice()');
-    check('standard shortcuts are registered', ['Ctrl+T', 'Ctrl+W', 'Ctrl+L', 'Ctrl+F', 'Ctrl+Tab'].every(a => shortcuts.includes(a)),
-      [...new Set(shortcuts)].join(','));
-    check('every shortcut in the table is registered on the views',
+    const uniqueShortcuts = [...new Set(shortcuts)];
+    check('standard shortcuts are registered',
+      ['CmdOrCtrl+T', 'CmdOrCtrl+W', 'CmdOrCtrl+L', 'CmdOrCtrl+F', 'CmdOrCtrl+Tab'].every(a => uniqueShortcuts.includes(a)),
+      uniqueShortcuts.join(','));
+    check('an application menu holds the shortcut table', await page.eval('Boolean(window.__MOCK_STATE__.menu)'));
+    check('every shortcut in the table has a menu accelerator',
       await page.eval(`(() => {
-        const table = window.__MAIN__.__testing.shortcutTable().map(s => s.accel);
+        const table = window.__MAIN__.__testing.shortcutTable();
         const registered = new Set(window.__MOCK_STATE__.shortcuts);
-        const missing = table.filter(a => !registered.has(a));
+        const mapped = table.map(entry => window.__MAIN__.__testing.menuAccelFor(entry));
+        const missing = mapped.filter(a => !registered.has(a));
         return missing.length === 0 ? true : missing;
       })()`));
 

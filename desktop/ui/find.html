@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self';" />
+  <meta name="color-scheme" content="dark" />
+  <title>Vitro — find</title>
+  <link rel="stylesheet" href="find.css" />
+</head>
+<body>
+  <!-- This whole view is the find bar and nothing else: the main process sizes
+       it to the bar and hides it (zero bounds) when find is closed, so the page
+       under it stays clickable. -->
+  <div class="find">
+    <svg class="glass" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m15.6 15.6 3.9 3.9"/></svg>
+    <input id="find-input" type="text" spellcheck="false" placeholder="Find in page" aria-label="Find in page" />
+    <span class="count" id="find-count"></span>
+    <button class="step" id="find-prev" type="button" title="Previous match (Shift+Enter)" aria-label="Previous match">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6"/></svg>
+    </button>
+    <button class="step" id="find-next" type="button" title="Next match (Enter)" aria-label="Next match">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5l6-6"/></svg>
+    </button>
+    <button class="step close" id="find-close" type="button" title="Close (Esc)" aria-label="Close find">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
+    </button>
+  </div>
+  <script src="find.js"></script>
+</body>
+</html>
