@@ -44,7 +44,7 @@
       "artifactName": "Vitro-${version}-${arch}.${ext}"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": ["deb"],
       "category": "Network",
       "artifactName": "Vitro-${version}-${arch}.${ext}"
     }

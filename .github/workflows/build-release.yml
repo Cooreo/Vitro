@@ -56,8 +56,8 @@ jobs:
           path: |
             desktop/release/*.exe
             desktop/release/*.dmg
-            desktop/release/*.AppImage
             desktop/release/*.deb
+            desktop/release/*.AppImage
             desktop/release/*.rpm
             desktop/release/*.tar.gz
           if-no-files-found: ignore
