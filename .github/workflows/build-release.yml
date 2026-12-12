@@ -97,7 +97,18 @@ jobs:
 
       - name: Build release APK
         working-directory: android
-        run: gradle assembleRelease --console=plain --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleRelease --console=plain --stacktrace 2>&1 | tee apk-build.log
+
+      - name: Upload Android build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitro-android-build-log
+          path: android/apk-build.log
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
