@@ -50,15 +50,6 @@ android {
     }
   }
 
-  sourceSets {
-    main {
-      assets.srcDirs = [
-        'src/main/assets',
-        "${buildDir}/shared-assets"
-      ]
-    }
-  }
-
   buildFeatures {
     viewBinding = false
   }
@@ -70,24 +61,6 @@ android {
       }
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// Build-time copy of shared/ web assets into the APK
-// (shared/ is the single source of truth for Vitro's web shell)
-// ---------------------------------------------------------------------------
-tasks.register('syncSharedAssets', Copy) {
-  def sharedSrc = new File(rootDir.parentFile, 'shared')
-  from(sharedSrc) {
-    exclude 'tests/**'
-    exclude 'node_modules/**'
-    exclude '.git/**'
-  }
-  into "${buildDir}/shared-assets"
-}
-
-tasks.named('preBuild') {
-  dependsOn('syncSharedAssets')
 }
 
 dependencies {
