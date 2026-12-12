@@ -81,6 +81,8 @@ async function checkWidth(win, view, width) {
   const result = await wc.executeJavaScript(`(async () => {
     const box = canvas.getBoundingClientRect();
     const bar = document.querySelector('form').getBoundingClientRect();
+    const logo = document.querySelector('h1').getBoundingClientRect();
+    if (logo.top < 0 || !logo.height || box.top - logo.bottom < 40) throw Error('Insufficient logo clearance');
     const {width:w, height:h} = canvas;
     const start = phase;
     let n = 0;

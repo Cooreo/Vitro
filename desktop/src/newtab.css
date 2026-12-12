@@ -23,12 +23,14 @@ body {
   font: 16px system-ui;
 }
 main {
+  --blob-inset: 44px;
+  --logo-gap: clamp(28px, 50vh - 140px, 40px);
   position: relative;
   width: min(640px, 100vw - 112px);
 }
 h1 {
   position: absolute;
-  bottom: calc(100% + 66px);
+  bottom: calc(100% + var(--blob-inset) + var(--logo-gap));
   width: 100%;
   display: flex;
   align-items: center;
@@ -46,9 +48,9 @@ h1 {
 }
 canvas {
   position: absolute;
-  inset: -44px;
-  width: calc(100% + 88px);
-  height: 144px;
+  inset: calc(-1 * var(--blob-inset));
+  width: calc(100% + 2 * var(--blob-inset));
+  height: calc(100% + 2 * var(--blob-inset));
   pointer-events: none;
 }
 form {
