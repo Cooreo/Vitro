@@ -133,6 +133,11 @@ async function run() {
   }`);
   const draws = () => second.executeJavaScript('window.drawCount');
   await wait('blob drawing', async () => (await draws()) > 2);
+  await click(second, 'input');
+  await second.insertText('!gh electron');
+  await wait('bang visible', () => second.executeJavaScript('document.querySelector("input").value === "!gh electron"'));
+  await wait('second animation phase', async () => (await draws()) > 42);
+  await screenshot(win, views()[1], 'search');
   key(second, 'Tab', ['control']);
   await wait('Ctrl+Tab', () => page.isFocused());
   await delay(200);

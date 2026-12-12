@@ -25,6 +25,8 @@ jobs:
         run: npm test
 
   desktop-smoke:
+    permissions:
+      contents: write
     name: Electron smoke
     runs-on: ubuntu-22.04
     steps:
@@ -34,7 +36,16 @@ jobs:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgtk-3-0 libnss3 libasound2
       - run: npm ci --prefix desktop
-      - run: npm run smoke
+      - shell: bash
+        run: npm run smoke | tee "$RUNNER_TEMP/smoke.txt"
+      - name: Save requested review captures
+        if: github.event_name == 'push' && github.ref == 'refs/heads/arena/7f78ab61-vitro'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/screenshots/{newtab,search,tabs}.png
+          git commit -m 'Capture three running Electron views for design review' -m "$(grep 'Launch to visible' "$RUNNER_TEMP/smoke.txt")"
+          git push origin HEAD:arena/7f78ab61-vitro
       - uses: actions/upload-artifact@v4
         if: always()
         with:
