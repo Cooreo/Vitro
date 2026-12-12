@@ -2,7 +2,7 @@
   "name": "vitro",
   "productName": "Vitro",
   "version": "0.1.0",
-  "description": "Vitro — ultra-fast, zero-bloat web browser shell",
+  "description": "Vitro \u2014 ultra-fast, zero-bloat web browser shell",
   "private": true,
   "author": "Vitro",
   "main": "src/main.js",
@@ -35,18 +35,26 @@
       "package.json"
     ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "artifactName": "Vitro-${version}-${arch}.${ext}"
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "category": "public.app-category.browser",
       "artifactName": "Vitro-${version}-${arch}.${ext}"
     },
     "linux": {
-      "target": ["deb"],
+      "target": [
+        "deb"
+      ],
       "category": "Network",
       "artifactName": "Vitro-${version}-${arch}.${ext}"
     }
-  }
+  },
+  "homepage": "https://github.com/Cooreo/Vitro"
 }
