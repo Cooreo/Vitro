@@ -1,6 +1,6 @@
 # Vitro
 
-Vitro is an Electron desktop browser in development. This branch is at the new-tab design review. The [Electron smoke run](https://github.com/Cooreo/Vitro/actions/runs/49039913487) passed on Linux under Xvfb. Launch through first new-tab capture took 589 ms in that run. The active, idle new tab used 13.49% of one CPU core across five Electron processes over 10.008 seconds with GPU acceleration disabled. These are single-run CI measurements, not hardware benchmarks.
+Vitro is an Electron desktop browser in development. This branch is at the new-tab design review. The [Electron smoke run](https://github.com/Cooreo/Vitro/actions/runs/49040244911) passed on Linux under Xvfb. Launch through first new-tab capture took 987 ms in that run. The active, idle new tab used 8.39% of one CPU core across five Electron processes over 10.009 seconds with GPU acceleration disabled. These are single-run CI measurements, not hardware benchmarks.
 
 ![Vitro new tab](docs/screenshots/newtab.png)
 
