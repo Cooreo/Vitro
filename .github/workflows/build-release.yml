@@ -111,7 +111,7 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-      - name: Debug: commit Android build failure log to branch
+      - name: Debug - push Android build failure log to branch
         if: failure()
         run: |
           set -x
