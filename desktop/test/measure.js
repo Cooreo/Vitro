@@ -69,10 +69,15 @@ async function checkPauses(win, page) {
 async function checkWidth(win, view, width) {
   const wc = view.webContents;
   win.setBounds({ x: 40, y: 40, width, height: 840 });
-  await wait(
-    'page resize',
-    async () => view.getBounds().width === width && (await wc.executeJavaScript('innerWidth')) === width,
-  );
+  try {
+    await wait('page resize', async () =>
+      win.getBounds().width === width && view.getBounds().width === width &&
+      (await wc.executeJavaScript('innerWidth')) === width);
+  } catch (error) {
+    console.error({width, window: win.getBounds(), content: win.contentView.getBounds(),
+      view: view.getBounds(), viewport: await wc.executeJavaScript('innerWidth')});
+    throw error;
+  }
   const result = await wc.executeJavaScript(`(async () => {
     const box = canvas.getBoundingClientRect();
     const bar = document.querySelector('form').getBoundingClientRect();

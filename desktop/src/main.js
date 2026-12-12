@@ -86,7 +86,7 @@ function hideMenu() {
 }
 
 function layout() {
-  const { width, height } = win.getContentBounds();
+  const { width, height } = win.contentView.getBounds();
   if (menu) menu.setBounds({ x: width - 226, y: HEIGHT, width: 216, height: 124 });
   for (const tab of tabs)
     tab.view.setBounds({ x: 0, y: HEIGHT, width, height: Math.max(1, height - HEIGHT) });
@@ -298,6 +298,8 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await win.loadFile(path.join(__dirname, 'chrome.html'));
   open(HOME);
+  // On X11 the native resize can precede the final content view bounds.
+  win.contentView.on('bounds-changed', layout);
   for (const event of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
     win.on(event, () => {
       layout();
