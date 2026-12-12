@@ -88,6 +88,13 @@ jobs:
           export PATH="${ANDROID_HOME}/cmdline-tools/latest/bin:${PATH}"
           yes | sdkmanager --licenses || true
 
+      - name: Ensure CI fallback debug keystore exists
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Build release APK
         working-directory: android
         run: gradle assembleRelease --console=plain --stacktrace
