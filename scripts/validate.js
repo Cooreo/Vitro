@@ -50,7 +50,7 @@ for (const f of ['package.json', 'desktop/package.json']) {
 
 for (const jsf of [
   'shared/js/vitro-core.js',
-  'shared/js/newtab.js',
+  'desktop/src/chrome.js',
   'desktop/src/main.js',
   'desktop/src/preload.js',
   'desktop/scripts/sync-shared.js',
@@ -62,8 +62,8 @@ for (const jsf of [
 
 for (const asset of [
   'shared/assets/vitro-droplet.svg',
-  'shared/css/liquid-glass.css',
-  'shared/web/newtab.html',
+  'desktop/src/chrome.css',
+  'desktop/src/chrome.html',
   'android/app/build.gradle',
   'android/settings.gradle',
   'android/build.gradle',
