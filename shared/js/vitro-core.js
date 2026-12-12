@@ -119,6 +119,7 @@
   function browserTarget(raw, store) {
     const text = normalizeQuery(raw);
     if (!text) return null;
+    if (/^vitro:\/\/newtab\/?$/i.test(text)) return 'vitro://newtab/';
     if (text.startsWith('!')) {
       const result = resolveInput(text, mergedBangs(store));
       if (result.kind === 'bang') return result.url;

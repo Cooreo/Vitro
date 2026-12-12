@@ -77,3 +77,24 @@ test('parseInput splits bang tail correctly', () => {
   assert.deepEqual(core.parseInput('!w douglas adams'), { bang: 'w', query: 'douglas adams' });
   assert.deepEqual(core.parseInput('plain text'), { bang: null, query: 'plain text' });
 });
+
+test('desktop accepts local, secure and internal addresses', () => {
+  for (const [text, target] of [
+    ['localhost:1234', 'https://localhost:1234/'],
+    ['127.0.0.1:8000/test', 'https://127.0.0.1:8000/test'],
+    ['http://localhost:5000/', 'http://localhost:5000/'],
+    ['example.org/path', 'https://example.org/path'],
+    ['vitro://newtab', 'vitro://newtab/']
+  ]) assert.equal(core.browserTarget(text), target);
+});
+
+test('desktop sends only explicit known bangs through the router', () => {
+  const store = core.makeMemoryStore();
+  core.addCustomBang('docs', 'https://example.org/?q=', store);
+  assert.equal(core.browserTarget('!docs a b', store), 'https://example.org/?q=a%20b');
+  assert.equal(core.browserTarget('!gh'), 'https://github.com/');
+  for (const query of ['docs a b', 'gh test', '!unknown thing', 'a & b']) {
+    assert.equal(core.browserTarget(query, store), 'https://www.google.com/search?q=' + encodeURIComponent(query));
+  }
+  assert.equal(core.browserTarget('   '), null);
+});

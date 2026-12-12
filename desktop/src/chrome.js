@@ -1,12 +1,17 @@
 'use strict';
 const { send } = browser;
 const paths = {
-  new:"M4 12h16M12 4v16",
-  minimize:'M5 12h14', maximize:'M5 5h14v14H5z', quit:'M5 5l14 14M5 19L19 5',
-  back:'M20 12H4m7-7-7 7 7 7', forward:'M4 12h16m-7-7 7 7-7 7',
-  reload:'M20 10A8 8 0 1 0 19 16M20 4v6h-6', stop:'M6 6l12 12M6 18 18 6',
-  menu:'M4 6h16M4 12h16M4 18h16', lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3',
-  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20'
+  new: 'M4 12h16M12 4v16',
+  minimize: 'M5 12h14',
+  maximize: 'M5 5h14v14H5z',
+  quit: 'M5 5l14 14M5 19L19 5',
+  back: 'M20 12H4m7-7-7 7 7 7',
+  forward: 'M4 12h16m-7-7 7 7-7 7',
+  reload: 'M20 10A8 8 0 1 0 19 16M20 4v6h-6',
+  stop: 'M6 6l12 12M6 18 18 6',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20',
 };
 function icon(name) {
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
@@ -20,11 +25,11 @@ for (const button of document.querySelectorAll('button')) {
   button.onclick = () => send(button.dataset.action);
 }
 let current = '';
-browser.onState(state => {
+browser.onState((state) => {
   renderTabs(state);
   current = state.url;
   if (document.activeElement !== input) input.value = current;
-  document.querySelector('span').innerHTML = icon(current.startsWith('https:') ? 'lock' : 'globe');
+  document.querySelector('form span').innerHTML = icon(current.startsWith('https:') ? 'lock' : 'globe');
   buttons.back.disabled = !state.back;
   buttons.forward.disabled = !state.forward;
   const action = state.loading ? 'stop' : 'reload';
@@ -34,12 +39,20 @@ browser.onState(state => {
   buttons.maximize.title = state.maximized ? 'Restore' : 'Maximize';
 });
 input.onclick = () => input.select();
-input.onblur = () => { input.value = current; };
-browser.onAddress(() => { input.focus(); input.select(); });
-input.onkeydown = event => {
-  if (event.key === 'Escape') { input.blur(); send('page'); }
+input.onblur = () => {
+  input.value = current;
 };
-input.form.onsubmit = event => {
+browser.onAddress(() => {
+  input.focus();
+  input.select();
+});
+input.onkeydown = (event) => {
+  if (event.key === 'Escape') {
+    input.blur();
+    send('page');
+  }
+};
+input.form.onsubmit = (event) => {
   event.preventDefault();
   const url = VitroShared.browserTarget(input.value);
   input.blur();
@@ -47,12 +60,14 @@ input.form.onsubmit = event => {
 };
 
 const strip = document.querySelector('section');
-strip.onwheel = event => { strip.scrollLeft += event.deltaY; };
-strip.ondragover = event => event.preventDefault();
-strip.ondrop = event => {
+strip.onwheel = (event) => {
+  strip.scrollLeft += event.deltaY;
+};
+strip.ondragover = (event) => event.preventDefault();
+strip.ondrop = (event) => {
   event.preventDefault();
   const id = Number(event.dataTransfer.getData('application/x-vitro-tab'));
-  const index = [...strip.children].filter(node => {
+  const index = [...strip.children].filter((node) => {
     const box = node.getBoundingClientRect();
     return Number(node.dataset.id) !== id && event.clientX > box.left + box.width / 2;
   }).length;
@@ -66,13 +81,13 @@ function tabNode(id) {
   node.innerHTML = `<span>${icon('globe')}<img referrerpolicy="no-referrer" alt=""></span><label></label><button title="Close tab">${icon('stop')}</button>`;
   const img = node.querySelector('img');
   img.onerror = () => img.removeAttribute('src');
-  node.ondragstart = event => event.dataTransfer.setData('application/x-vitro-tab', String(id));
-  node.onclick = event => send(event.target.closest('button') ? 'close' : 'select', id);
+  node.ondragstart = (event) => event.dataTransfer.setData('application/x-vitro-tab', String(id));
+  node.onclick = (event) => send(event.target.closest('button') ? 'close' : 'select', id);
   return node;
 }
 function renderTabs(state) {
   const old = strip.querySelector('[aria-selected=true]');
-  const nodes = new Map([...strip.children].map(node => [Number(node.dataset.id), node]));
+  const nodes = new Map([...strip.children].map((node) => [Number(node.dataset.id), node]));
   state.tabs.forEach(({ id, title, favicon }, index) => {
     const node = nodes.get(id) || tabNode(id);
     nodes.delete(id);
@@ -87,6 +102,9 @@ function renderTabs(state) {
   const selected = strip.querySelector('[aria-selected=true]');
   if (selected !== old) {
     input.blur();
-    selected.scrollIntoView({ inline: 'nearest' });
+    selected?.scrollIntoView({ inline: 'nearest' });
   }
 }
+
+// Resolve both forms here so they share the same custom bang store.
+browser.onResolve((id, text) => send('resolved', { id, url: VitroShared.browserTarget(text) }));

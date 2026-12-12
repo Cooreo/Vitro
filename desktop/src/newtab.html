@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; form-action 'none'; base-uri 'none'"
+  />
+  <link rel="stylesheet" href="newtab.css" />
+  <title>New Tab</title>
+  <main>
+    <h1><img src="logo.svg" alt="" width="38" height="38" />Vitro</h1>
+    <canvas aria-hidden="true"></canvas>
+    <form role="search">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M2.9 10.6 20.7 3a.9.9 0 0 1 1.2 1.2l-7.6 17.6a.9.9 0 0 1-1.7-.1l-2.2-8.1-7.4-1.3a.9.9 0 0 1-.1-1.7"
+        />
+      </svg>
+      <input
+        aria-label="Search Google or type a URL"
+        placeholder="Search Google or type a URL"
+        autofocus
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button aria-label="Search">
+        <svg
+          width="23"
+          height="23"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+        >
+          <circle cx="10.5" cy="10.5" r="7.3" />
+          <path d="m16 16 5 5" />
+        </svg>
+      </button>
+    </form>
+  </main>
+  <script src="newtab.js"></script>
+</html>

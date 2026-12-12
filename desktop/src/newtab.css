@@ -1,0 +1,94 @@
+:root {
+  --paper: #f5f7f8;
+  --pill: #fff;
+  --ink: #1d3042;
+  --muted: #657684;
+  --accent: #4fb8e8;
+  --shadow: #25536b24;
+  --sky: #74cbf5;
+  --ice: #c7edff;
+  --depth: #829cbd;
+  --peach: #ff9a60;
+  --sun: #ffce9e;
+  --glint: #ffffffed;
+  --rim: #ffffff94;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  color: var(--ink);
+  font: 16px system-ui;
+}
+main {
+  position: relative;
+  width: min(640px, 100vw - 112px);
+}
+h1 {
+  position: absolute;
+  bottom: calc(100% + 66px);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -1.2px;
+}
+@media (max-height: 340px) {
+  h1 {
+    display: none;
+  }
+}
+canvas {
+  position: absolute;
+  inset: -44px;
+  width: calc(100% + 88px);
+  height: 144px;
+  pointer-events: none;
+}
+form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-radius: 32px;
+  background: var(--pill);
+  height: 56px;
+  padding: 0 6px 0 21px;
+  box-shadow:
+    0 6px 16px var(--shadow),
+    0 1px 3px var(--shadow);
+}
+input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  outline: none;
+  font: inherit;
+  background: none;
+  color: inherit;
+}
+input::placeholder {
+  color: var(--muted);
+}
+button {
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+button:hover {
+  background: var(--ink);
+  color: var(--pill);
+}
