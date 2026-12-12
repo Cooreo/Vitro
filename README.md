@@ -1,6 +1,6 @@
 # Vitro
 
-Vitro is an Electron desktop browser in development. This branch is at the new-tab design review. The [Electron smoke run](https://github.com/Cooreo/Vitro/actions/runs/49039448457) passed on Linux under Xvfb. Launch through first new-tab capture took 864 ms in that run. The active, idle new tab used 15.98% of one CPU core across five Electron processes over 10.010 seconds with GPU acceleration disabled. These are single-run CI measurements, not hardware benchmarks.
+Vitro is an Electron desktop browser in development. This branch is at the new-tab design review. The [Electron smoke run](https://github.com/Cooreo/Vitro/actions/runs/49039913487) passed on Linux under Xvfb. Launch through first new-tab capture took 589 ms in that run. The active, idle new tab used 13.49% of one CPU core across five Electron processes over 10.008 seconds with GPU acceleration disabled. These are single-run CI measurements, not hardware benchmarks.
 
 ![Vitro new tab](docs/screenshots/newtab.png)
 
@@ -34,6 +34,7 @@ The smoke command starts Electron with a temporary profile, serves a local test 
 
 All images below come from the same Linux smoke run.
 
+- [Logo](docs/screenshots/logo.png) — direct page capture of the full droplet and Vitro wordmark.
 - [New tab](docs/screenshots/newtab.png) — toolbar and initial new tab with the search field and canvas.
 - [Search](docs/screenshots/search.png) — `!gh electron` typed in the second tab, before submission.
 - [Tabs](docs/screenshots/tabs.png) — two tabs with the local HTTP page selected.
@@ -41,4 +42,4 @@ All images below come from the same Linux smoke run.
 - [Narrow window](docs/screenshots/narrow.png) — 900px wide, with 86px between each canvas edge and the window.
 - [Wide window](docs/screenshots/wide.png) — 1600px wide, with 436px of clearance per side.
 
-Each PNG joins the chrome and page `webContents.capturePage()` bitmaps at their actual view boundary. A screenshot alone does not indicate a passing smoke run.
+Each full-window PNG joins the chrome and page `webContents.capturePage()` bitmaps at their actual view boundary. A screenshot alone does not indicate a passing smoke run.
