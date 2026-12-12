@@ -33,3 +33,4 @@ desktop/assets/
 
 # Render harness output
 desktop/test/render/out/
+desktop/test/smoke-out/
