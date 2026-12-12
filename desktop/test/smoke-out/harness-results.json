@@ -1,0 +1,165 @@
+[
+  {
+    "name": "main process booted with the mock electron",
+    "pass": true
+  },
+  {
+    "name": "one window was created",
+    "pass": true
+  },
+  {
+    "name": "window is opaque",
+    "pass": true
+  },
+  {
+    "name": "shell document loaded the rail UI",
+    "pass": true
+  },
+  {
+    "name": "rail renders a tab for the opened page",
+    "pass": true,
+    "detail": 1
+  },
+  {
+    "name": "a page view has bounds",
+    "pass": true,
+    "detail": {
+      "x": 64,
+      "y": 0,
+      "width": 1216,
+      "height": 820
+    }
+  },
+  {
+    "name": "page view is not 0x0",
+    "pass": true,
+    "detail": {
+      "x": 64,
+      "y": 0,
+      "width": 1216,
+      "height": 820
+    }
+  },
+  {
+    "name": "page view starts right of the 64px rail",
+    "pass": true,
+    "detail": 64
+  },
+  {
+    "name": "rail DOM is reachable for real clicks",
+    "pass": true
+  },
+  {
+    "name": "captured harness screenshot",
+    "pass": true
+  },
+  {
+    "name": "command bar view becomes visible",
+    "pass": true,
+    "detail": {
+      "x": 78,
+      "y": 12,
+      "width": 1188,
+      "height": 56
+    }
+  },
+  {
+    "name": "command bar view is bar-sized",
+    "pass": true,
+    "detail": {
+      "x": 78,
+      "y": 12,
+      "width": 1188,
+      "height": 56
+    }
+  },
+  {
+    "name": "command bar view is narrower than the page",
+    "pass": true
+  },
+  {
+    "name": "bar document is shown",
+    "pass": true
+  },
+  {
+    "name": "command bar accepts the typed text",
+    "pass": true,
+    "detail": "[kick.com](http://kick.com)"
+  },
+  {
+    "name": "submitting a URL navigates the active tab",
+    "pass": true,
+    "detail": null
+  },
+  {
+    "name": "bar is hidden after submitting",
+    "pass": true
+  },
+  {
+    "name": "closed bar gives its clicks back (hidden, zero bounds)",
+    "pass": true,
+    "detail": {
+      "visible": false,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0
+      }
+    }
+  },
+  {
+    "name": "real click on + opens a tab",
+    "pass": true,
+    "detail": "1 -> 2"
+  },
+  {
+    "name": "real click switches tabs",
+    "pass": true
+  },
+  {
+    "name": "close button is reachable on hover",
+    "pass": true,
+    "detail": {
+      "x": 44.5,
+      "y": 93.5,
+      "w": 13
+    }
+  },
+  {
+    "name": "real click on × closes a tab",
+    "pass": true,
+    "detail": "2 -> 1"
+  },
+  {
+    "name": "reload/stop button rendered",
+    "pass": true
+  },
+  {
+    "name": "real click maximizes through IPC",
+    "pass": true
+  },
+  {
+    "name": "standard shortcuts are registered",
+    "pass": true,
+    "detail": "Ctrl+T,Ctrl+W,Ctrl+Shift+T,Ctrl+L,Ctrl+K,Ctrl+F,Ctrl+R,Ctrl+Shift+R,Ctrl+=,Ctrl+-,Ctrl+0,Ctrl+Tab,Ctrl+Shift+Tab,Ctrl+Shift+PgUp,Ctrl+Shift+PgDown,Alt+Left,Alt+Right,F5,F11,F12,Ctrl+Shift+I,Ctrl+1,Ctrl+2,Ctrl+3,Ctrl+4,Ctrl+5,Ctrl+6,Ctrl+7,Ctrl+8,Ctrl+9"
+  },
+  {
+    "name": "every shortcut in the table is registered on the views",
+    "pass": true
+  },
+  {
+    "name": "ui state reports the tabs",
+    "pass": true,
+    "detail": 1
+  },
+  {
+    "name": "ui state reports navigation for the active tab",
+    "pass": true
+  },
+  {
+    "name": "logs show no renderer errors",
+    "pass": true,
+    "detail": []
+  }
+]

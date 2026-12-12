@@ -1,8 +1,8 @@
 {
   "name": "vitro",
   "productName": "Vitro",
-  "version": "0.1.0",
-  "description": "Vitro \u2014 ultra-fast, zero-bloat web browser shell",
+  "version": "0.2.0",
+  "description": "Vitro — a minimal, fast desktop browser with a liquid blob interface",
   "private": true,
   "author": "Vitro",
   "main": "src/main.js",
@@ -14,16 +14,22 @@
     "sync-shared": "node scripts/sync-shared.js",
     "prestart": "node scripts/sync-shared.js",
     "start": "electron .",
+    "presmoke": "node scripts/sync-shared.js",
+    "smoke": "node test/smoke.js",
+    "presmoke:ui": "node scripts/sync-shared.js",
+    "smoke:ui": "node test/render/preview.js",
     "prepack": "node scripts/sync-shared.js",
     "dist": "npm run sync-shared && electron-builder"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3"
+  },
   "devDependencies": {
-    "electron": "^33.2.1",
+    "electron": "^45.7.0",
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.vitro.shell",
+    "appId": "com.vitro.browser",
     "productName": "Vitro",
     "directories": {
       "output": "release"
@@ -31,6 +37,7 @@
     "asar": true,
     "files": [
       "src/**/*",
+      "ui/**/*",
       "assets/**/*",
       "package.json"
     ],

@@ -1,16 +1,17 @@
 {
   "name": "vitro",
-  "version": "0.1.0",
-  "description": "Vitro \u2014 ultra-fast, zero-bloat web browser shell for Desktop & Android",
+  "version": "0.2.0",
+  "description": "Vitro — a minimal, fast desktop browser with a liquid blob interface",
   "private": true,
   "author": "Vitro",
   "license": "MIT",
   "scripts": {
-    "test": "node --test \"shared/tests/*.test.js\"",
+    "test": "node --test \"shared/tests/*.test.js\" \"desktop/test/unit/*.test.js\"",
     "check": "node scripts/validate.js",
     "sync-shared": "node desktop/scripts/sync-shared.js",
     "start": "npm --prefix desktop start",
-    "dist": "npm --prefix desktop dist",
+    "smoke": "npm --prefix desktop run smoke",
+    "dist": "npm --prefix desktop run dist",
     "release": "npm run check && npm test && npm run dist"
   }
 }

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;" />
+  <title>Vitro — address</title>
+  <link rel="stylesheet" href="bar.css" />
+</head>
+<body>
+  <form class="bar" id="form" autocomplete="off">
+    <span class="badge" id="badge">⌘</span>
+    <input id="input" type="text" spellcheck="false" autocomplete="off"
+           placeholder="Search, URL, or bang (!yt, !gh, !w)" aria-label="Address and search" />
+    <span class="hint" id="hint"></span>
+  </form>
+  <script src="bar.js"></script>
+</body>
+</html>

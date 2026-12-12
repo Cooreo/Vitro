@@ -1,9 +1,13 @@
 'use strict';
 
 /**
- * Static validation pass: parse JSON files, syntax-check JS files,
- * verify shared asset presence. Runs on every CI build.
+ * Static validation pass: parse JSON, syntax-check JavaScript, confirm the
+ * files the desktop shell actually loads exist. Runs in CI.
+ *
+ * This is a cheap gate, not proof the app works — `npm run smoke` launches the
+ * real Electron app for that.
  */
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -11,14 +15,8 @@ const { execFileSync } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
 let failures = 0;
 
-function fail(msg) {
-  console.error(`✗ ${msg}`);
-  failures++;
-}
-
-function ok(msg) {
-  console.log(`✓ ${msg}`);
-}
+const fail = (msg) => { console.error(`✗ ${msg}`); failures++; };
+const ok = (msg) => { console.log(`✓ ${msg}`); };
 
 function readJson(file) {
   try {
@@ -40,50 +38,60 @@ function syntaxCheck(file) {
 
 for (const f of ['package.json', 'desktop/package.json']) {
   const abs = path.join(ROOT, f);
-  if (fs.existsSync(abs)) {
-    const j = readJson(abs);
-    if (j) ok(`json: ${f}`);
-  } else {
-    fail(`missing ${f}`);
-  }
+  if (fs.existsSync(abs)) { if (readJson(abs)) ok(`json: ${f}`); } else fail(`missing ${f}`);
 }
 
-for (const jsf of [
+const JS_FILES = [
   'shared/js/vitro-core.js',
-  'shared/js/newtab.js',
   'desktop/src/main.js',
-  'desktop/src/preload.js',
+  'desktop/src/tab.js',
+  'desktop/src/store.js',
+  'desktop/src/layout.js',
+  'desktop/src/constants.js',
+  'desktop/src/keys.js',
+  'desktop/src/preload-ui.js',
+  'desktop/src/preload-bar.js',
+  'desktop/ui/shell.js',
+  'desktop/ui/bar.js',
   'desktop/scripts/sync-shared.js',
-]) {
+  'desktop/test/render/cdp.js',
+  'desktop/test/render/preview.js',
+  'desktop/test/render/mock-bridge.js',
+  'desktop/test/smoke.js',
+];
+for (const jsf of JS_FILES) {
   const abs = path.join(ROOT, jsf);
   if (fs.existsSync(abs)) syntaxCheck(abs);
   else fail(`missing ${jsf}`);
 }
 
-for (const asset of [
+const FILES = [
   'shared/assets/vitro-droplet.svg',
-  'shared/css/liquid-glass.css',
-  'shared/web/newtab.html',
-  'android/app/build.gradle',
-  'android/settings.gradle',
-  'android/build.gradle',
-  'android/gradle.properties',
-  'android/app/src/main/AndroidManifest.xml',
-  'android/app/src/main/java/com/vitro/shell/MainActivity.kt',
+  'shared/tests/bangs.test.js',
+  'desktop/ui/index.html',
+  'desktop/ui/shell.css',
+  'desktop/ui/bar.html',
+  'desktop/ui/bar.css',
+  'desktop/test/unit/layout.test.js',
+  'desktop/test/unit/keys.test.js',
   '.github/workflows/validate.yml',
-  '.github/workflows/auto-merge.yml',
   '.github/workflows/build-release.yml',
-]) {
+];
+for (const asset of FILES) {
   if (fs.existsSync(path.join(ROOT, asset))) ok(`asset: ${asset}`);
   else fail(`missing ${asset}`);
 }
 
-// Kotlin: check for the gradle build scripts
-const kt = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/com/vitro/shell/MainActivity.kt'), 'utf8');
-for (const token of ['class MainActivity', 'shouldInterceptRequest', 'enableEdgeToEdge', 'FLAG_SHOW_WALLPAPER', 'onPageLoaded']) {
-  if (!kt.includes(token)) fail(`MainActivity.kt missing token: ${token}`);
+// The window must never be transparent: greps the one place that could make it so.
+const mainSrc = fs.readFileSync(path.join(ROOT, 'desktop/src/main.js'), 'utf8');
+if (/transparent:\s*true/.test(mainSrc)) fail('desktop/src/main.js sets transparent: true');
+else ok('window is opaque (no transparent: true)');
+if (!/setBounds\(/.test(fs.readFileSync(path.join(ROOT, 'desktop/src/tab.js'), 'utf8'))
+  && !/setBounds\(/.test(mainSrc)) {
+  fail('page views are never given bounds');
+} else {
+  ok('page views receive bounds');
 }
-ok('kotlin structure tokens present');
 
 if (failures) {
   console.error(`\n${failures} validation failure(s)`);

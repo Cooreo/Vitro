@@ -1,0 +1,71 @@
+:root {
+  --bg: #101317;
+  --text: #e8eef5;
+  --dim: #7f8a99;
+  --accent: #5ee6ff;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: grid;
+  place-items: center;
+  user-select: none;
+}
+
+.card {
+  text-align: center;
+  max-width: 420px;
+  padding: 24px;
+}
+
+.droplet {
+  width: 64px;
+  height: 64px;
+  fill: var(--accent);
+  filter: drop-shadow(0 0 18px rgba(94, 230, 255, 0.35));
+}
+
+h1 {
+  margin: 10px 0 2px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.hint {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.hint span { margin: 0 3px; color: #55606e; }
+
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #1a2029;
+  border: 1px solid #262f3a;
+  font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #c9d4e0;
+}
+
+.bangs {
+  margin: 22px 0 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #171c23;
+  color: #9fb0c2;
+  font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+}

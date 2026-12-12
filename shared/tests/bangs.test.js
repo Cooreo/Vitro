@@ -25,6 +25,13 @@ test('bang without explicit bang marker resolves when first token is a known ban
   assert.equal(r.bang, 'ddg');
 });
 
+test('bangs are case-insensitive', () => {
+  const r = core.resolveInput('!GH electron', core.mergedBangs());
+  assert.equal(r.kind, 'bang');
+  assert.equal(r.bang, 'gh');
+  assert.equal(r.url, 'https://github.com/search?q=electron');
+});
+
 test('plain host input becomes https url', () => {
   const r = core.resolveInput('github.com/Cooreo', core.mergedBangs());
   assert.equal(r.kind, 'url');
@@ -35,6 +42,12 @@ test('scheme-prefixed input passes through', () => {
   const r = core.resolveInput('https://example.com', core.mergedBangs());
   assert.equal(r.kind, 'url');
   assert.equal(r.url, 'https://example.com');
+});
+
+test('localhost with a port is treated as a url', () => {
+  const r = core.resolveInput('localhost:8080/page', core.mergedBangs());
+  assert.equal(r.kind, 'url');
+  assert.equal(r.url, 'http://localhost:8080/page');
 });
 
 test('plain words go to DuckDuckGo search', () => {
@@ -60,20 +73,20 @@ test('custom bang requires http(s) URL', () => {
   assert.throws(() => core.addCustomBang('bad', 'ftp://x', core.makeMemoryStore()));
 });
 
-test('blocklist matches default tracker domains and substrings', () => {
-  assert.equal(core.matchesBlocklist('https://doubleclick.net/pagead'), true);
-  assert.equal(core.matchesBlocklist('https://static.google-analytics.com/ga.js'), true);
-  assert.equal(core.matchesBlocklist('https://analytics.google.com/gtag/js'), true);
-  assert.equal(core.matchesBlocklist('https://github.com/Cooreo/Vitro'), false);
-  assert.equal(core.matchesBlocklist(''), false);
-});
-
-test('blocklist matches hostname suffix (not false-positive on lookalikes)', () => {
-  assert.equal(core.matchesBlocklist('https://not-doubleclick.net.evil.com/'), true); // suffix match
-  assert.equal(core.matchesBlocklist('https://github.com/'), false);
+test('custom bang overrides a built-in bang', () => {
+  const store = core.makeMemoryStore();
+  core.addCustomBang('gh', 'https://ghe.internal/search?q=', store);
+  const r = core.resolveInput('!gh electron', core.mergedBangs(store));
+  assert.equal(r.url, 'https://ghe.internal/search?q=electron');
 });
 
 test('parseInput splits bang tail correctly', () => {
   assert.deepEqual(core.parseInput('!w douglas adams'), { bang: 'w', query: 'douglas adams' });
   assert.deepEqual(core.parseInput('plain text'), { bang: null, query: 'plain text' });
+});
+
+test('empty input resolves to nothing useful', () => {
+  const r = core.resolveInput('   ', core.mergedBangs());
+  assert.equal(r.kind, 'search');
+  assert.equal(r.query, '');
 });

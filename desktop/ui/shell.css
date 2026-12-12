@@ -1,0 +1,92 @@
+/* Step 1: plain, opaque chrome. The blob layer arrives in step 3. */
+:root {
+  --window: #08090b;
+  --rail: #0d0f13;
+  --surface: #171c23;
+  --surface-hi: #1e242c;
+  --text: #e8eef5;
+  --dim: #8d98a6;
+  --accent: #5ee6ff;
+  --rail-width: 64px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--window);
+  color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+  cursor: default;
+}
+
+.rail {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail-width);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 10px;
+  background: var(--rail);
+  -webkit-app-region: drag;
+}
+
+.brand { width: 28px; height: 28px; -webkit-app-region: no-drag; }
+.brand .droplet { width: 100%; height: 100%; fill: var(--accent); }
+
+.rail-tabs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.tab {
+  position: relative;
+  width: 40px;
+  height: 34px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--dim);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0;
+  cursor: default;
+}
+.tab.active { background: var(--surface-hi); color: var(--text); outline: 1px solid rgba(94, 230, 255, 0.45); }
+.tab .favicon { width: 16px; height: 16px; border-radius: 4px; }
+.tab .label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .close {
+  position: absolute; top: 1px; right: 1px;
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 0; background: #2a323c; color: var(--dim);
+  font-size: 9px; line-height: 1; display: none; padding: 0;
+}
+.tab:hover .close { display: block; }
+
+.rail-spacer { flex: 1; }
+
+.rail-bottom { display: flex; flex-direction: column; gap: 6px; -webkit-app-region: no-drag; }
+
+.icon-button {
+  width: 34px; height: 30px;
+  border: 0; border-radius: 10px;
+  background: transparent; color: var(--dim);
+  display: grid; place-items: center;
+  padding: 0;
+}
+.icon-button:hover { background: var(--surface); color: var(--text); }
+.icon-button:disabled { opacity: 0.35; }
+.icon-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.tab.dragging { opacity: 0.55; }

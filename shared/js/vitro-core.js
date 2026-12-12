@@ -1,5 +1,5 @@
 /*
- * Vitro shared core — bang router, network blocklist, and query resolution.
+ * Vitro shared core — bang router, custom bangs, and query resolution.
  * UMD-ish: attaches to window.VitroShared in browsers and module.exports in Node.
  * Loaded with <script src> in web UI, require() in Node tooling & tests.
  */
@@ -72,7 +72,10 @@
   function isUrlLike(query) {
     const q = normalizeQuery(query).toLowerCase();
     if (!q) return false;
+    if (/\s/.test(q)) return false;                                   // urls have no spaces
     if (/^[a-z][a-z0-9+.-]*:\/\//.test(q)) return true;               // scheme://
+    if (/^localhost([:/?#]|$)/.test(q)) return true;                   // localhost[:port]
+    if (/^\d{1,3}(\.\d{1,3}){3}([:/?#]|$)/.test(q)) return true;       // ipv4
     if (/^(www\.|mail\.|mobile\.|m\.|blog\.|app\.|docs\.)/.test(q)) return true;
     // bare host: must contain a dot and no spaces, and look like a hostname
     if (/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}([:/?#]|$)/.test(q)) return true;
@@ -102,7 +105,9 @@
     const target = normalizeQuery(raw);
     if (!target) return { kind: 'search', url: 'https://duckduckgo.com/?q=', query: '', bang: null };
     if (isUrlLike(target)) {
-      const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? target : 'https://' + target;
+      const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(target)
+        ? target
+        : (/^(localhost|\d{1,3}(\.\d{1,3}){3})([:/?#]|$)/i.test(target) ? 'http://' + target : 'https://' + target);
       return { kind: 'url', url, query: target };
     }
     return {
@@ -187,67 +192,12 @@
   }
 
   /* ---------------------------------------------------------------- */
-  /* Lightweight Network Shield — shared curated blocklist            */
-  /* ---------------------------------------------------------------- */
-
-  // Domain suffixes + substrings. Any leading wildcard is implied.
-  const DEFAULT_BLOCK_PATTERNS = [
-    // Ads & trackers
-    'doubleclick.net', 'googlesyndication.com', 'googleadservices.com',
-    'adservice.google.com', 'ads.reddit.com', 'ads.youtube.com',
-    'adnxs.com', 'moatads.com', 'outbrain.com', 'taboola.com',
-    'criteo.com', 'criteo.net', 'rubiconproject.com', 'openx.net',
-    'pubmatic.com', 'smartadserver.com', 'mediamath.com',
-    'advertising', // substrings matched loosely
-    // Analytics / tracking
-    'google-analytics.com', 'googletagmanager.com', 'gtag.js',
-    'analytics.google.com', 'doubleclick.net', 'bing.com/ck',
-    'facebook.com/tr', 'ads-twitter.com', 'twitter.com/widgets',
-    'clarity.ms', 'hotjar.com', 'mixpanel.com', 'amplitude.com',
-    'segment.com', 'fullstory.com', 'mouseflow.com',
-    'sentry.io', 'newrelic.com', 'nr-data.net',
-    'piwik.co', 'mp.yandex.ru', 'chartbeat.com', 'logrocket.io',
-    'flip.com', 'segment.io', 'intercom.io', 'drift.com',
-    // Fingerprinting / cloaking junk
-    'fingerprintjs.com', 'cdn.botdetect', 'imperva.com',
-  ];
-
-  function hostnameOf(url) {
-    if (!url) return '';
-    try {
-      if (url instanceof URL) return url.hostname.toLowerCase();
-      const s = String(url).trim();
-      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return '';
-      return new URL(s).hostname.toLowerCase();
-    } catch (_) {
-      return '';
-    }
-  }
-
-  function matchesBlocklist(hostnameOrUrl, patterns) {
-    const patternsList = patterns || DEFAULT_BLOCK_PATTERNS;
-    const host = hostnameOf(hostnameOrUrl);
-    if (!host) return false;
-    for (const raw of patternsList) {
-      if (!raw) continue;
-      let p = String(raw).trim().toLowerCase();
-      if (p.startsWith('*.')) p = p.slice(2);
-      if (p.startsWith('.')) p = p.slice(1);
-      if (!p) continue;
-      if (host === p || host.endsWith('.' + p)) return true;
-      if (host.includes(p)) return true;
-    }
-    return false;
-  }
-
-  /* ---------------------------------------------------------------- */
   /* Small utilities                                                  */
   /* ---------------------------------------------------------------- */
 
   return {
     DEFAULT_BANGS,
     QUICK_LAUNCH,
-    DEFAULT_BLOCK_PATTERNS,
     CUSTOM_BANGS_KEY,
     normalizeBang,
     normalizeQuery,
@@ -259,8 +209,6 @@
     addCustomBang,
     removeCustomBang,
     mergedBangs,
-    hostnameOf,
-    matchesBlocklist,
     makeMemoryStore,
     getDefaultStore,
   };

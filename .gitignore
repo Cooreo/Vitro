@@ -26,8 +26,10 @@ android/local.properties
 *.apk
 
 # State
-window-state.json
-settings.json
+vitro-state.json
 
 # Generated shared assets (sync-shared.js)
 desktop/assets/
+
+# Render harness output
+desktop/test/render/out/
