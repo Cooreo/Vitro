@@ -28,6 +28,28 @@ async function screenshot(win, view, name) {
   fs.writeFileSync(path.join(folder, name + '.png'), image.toPNG());
 }
 
+async function captureLogo(page) {
+  const rect = await page.executeJavaScript(`(async () => {
+    const img = document.querySelector('h1 img');
+    await img.decode();
+    const box = img.getBoundingClientRect();
+    return { x: Math.round(box.left), y: Math.round(box.top), width: box.width, height: box.height };
+  })()`);
+  const crop = { x: rect.x - 24, y: rect.y - 14, width: 168, height: rect.height + 28 };
+  const image = await page.capturePage(crop);
+  assert.deepEqual(image.getSize(), { width: crop.width, height: crop.height });
+  // Sample the actual composited image. The droplet must be visible at its
+  // center, then return to the page background before the image box ends.
+  const pixels = image.toBitmap();
+  const pixel = (x, y) => pixels.readUInt32LE(4 * (y * crop.width + x));
+  const background = pixel(0, 0);
+  const center = 24 + Math.floor(rect.width / 2);
+  assert.notEqual(pixel(center, Math.floor(crop.height / 2)), background, 'missing logo');
+  assert.equal(pixel(center, 14 + rect.height - 1), background, 'clipped droplet base');
+  fs.writeFileSync(path.resolve(__dirname, '../../docs/screenshots/logo.png'), image.toPNG());
+  console.log('PASS visible droplet with clearance at the bottom of its image box');
+}
+
 async function run() {
   await app.whenReady();
   const win = await wait('visible window', () =>
@@ -53,6 +75,7 @@ async function run() {
   assert.deepEqual(first.getBounds(), { x: 0, y: 92, width, height: height - 92 });
   console.log(`PASS ${page.getTitle()} view ${width}x${height - 92}`);
   await screenshot(win, first, 'newtab');
+  await captureLogo(page);
   await idleCPU(win, page);
   await checkPauses(win, page);
   await checkWidth(win, first, 900);
