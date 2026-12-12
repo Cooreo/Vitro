@@ -2,7 +2,7 @@ name: Test builds
 on:
   push:
     branches: [arena/7f78ab61-vitro]
-    paths: ['android/**', 'desktop/src/**', 'desktop/package*.json', 'desktop/branding/**', 'shared/**', '.github/workflows/preview.yml']
+    paths: ['android/**', 'desktop/src/**', 'desktop/package*.json', 'desktop/branding/**', 'shared/**']
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -37,11 +37,9 @@ jobs:
           if [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkeypair -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
           fi
-          gradle assembleRelease --console=plain 2>&1 | tee "$RUNNER_TEMP/android.txt"
+          gradle assembleRelease --console=plain
           cp app/build/outputs/apk/release/Vitro-android.apk .
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Vitro-android.apk
-      - if: failure()
-        run: echo "::notice::$(tail -60 "$RUNNER_TEMP/android.txt" | base64 -w0)"
       - uses: actions/upload-artifact@v4
         with:
           name: Vitro-Android
@@ -58,10 +56,7 @@ jobs:
       - run: npm ci --prefix desktop
       - working-directory: desktop
         shell: bash
-        run: npm run dist -- --win --x64 --publish never 2>&1 | tee package.txt
-      - if: failure()
-        shell: bash
-        run: echo "::notice::$(tail -40 desktop/package.txt | base64 | tr -d '\r\n')"
+        run: npm run dist -- --win --x64 --publish never
       - name: Launch packaged browser
         shell: pwsh
         run: |
@@ -103,9 +98,6 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash android/smoke.sh || (adb logcat -d -b crash | tail -25; exit 1)
-      - if: failure()
-        run: |
-          for f in vitro.xml result.xml; do if test -e "$f"; then echo "::notice::$(head -c 4500 "$f" | base64 -w0)"; fi; done
       - if: always()
         uses: actions/upload-artifact@v4
         with:

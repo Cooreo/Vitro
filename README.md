@@ -1,6 +1,16 @@
 # Vitro
 
-Vitro is an Electron desktop browser in development. This branch is at the new-tab design review. The [Electron smoke run](https://github.com/Cooreo/Vitro/actions/runs/49040244911) passed on Linux under Xvfb. Launch through first new-tab capture took 987 ms in that run. The active, idle new tab used 8.39% of one CPU core across five Electron processes over 10.009 seconds with GPU acceleration disabled. These are single-run CI measurements, not hardware benchmarks.
+Vitro is a preview browser for Windows (Electron) and Android 10+ (system WebView). Test builds are not production releases. Avoid sensitive browsing on preview builds.
+
+## Try a build
+
+Open a successful [Test builds run](https://github.com/Cooreo/Vitro/actions/workflows/preview.yml) while signed into GitHub. Download a ZIP under **Artifacts**, then extract it. Builds expire after 30 days.
+
+- **Vitro-Portable-x64**: open the Windows executable without installing. Portable here refers to the executable, not a separate browsing profile.
+- **Vitro-Windows-x64**: run the branded NSIS setup wizard to install. Windows builds are not Authenticode-signed.
+- **Vitro-Android**: open `Vitro-android.apk` on an Android 10+ phone. The system may ask for permission to install from that source. A temporary preview certificate cannot replace an app signed with another key.
+
+## Desktop
 
 ![Vitro new tab](docs/screenshots/newtab.png)
 
@@ -8,9 +18,21 @@ The window has a horizontal tab strip and a navigation toolbar above the page. T
 
 `vitro://newtab` centers a search pill inside a small animated canvas. Reduced motion keeps the shape still. The toolbar and new tab use the same desktop routing function: web addresses default to HTTPS, explicit bangs such as `!gh electron` use the shared router, and other text goes to Google. The shared module retains the custom bang store.
 
+Find text with Ctrl/Cmd+F, view downloads with Ctrl/Cmd+J, and zoom with Ctrl/Cmd plus +, − or 0. Completed downloads can be shown in their folder. Tab URLs and selection are saved locally to `tabs.json` in the Electron user data directory. This restores addresses, not form data or full navigation histories. Ghostery’s network filter engine applies the bundled third-party domain rules locally; this is not a complete EasyList subscription.
+
+## Android
+
+The Android build uses the shared search page and router, a native address bar, a tab picker, and a menu with **Check for updates**. The app checks GitHub’s latest stable release on foreground entry, at most once per day after a successful check. The check contacts GitHub without tab URLs. If a newer Android build exists, users can download it from the prompt. The updater checks the package, version and signing certificate before invoking the Android installer. Android requires user approval; there is no silent installer.
+
+**Maintainer setup before distributing updatable builds:**
+
+1. Generate and securely back up a persistent Android signing keystore outside the repository. The test workflow defaults to an ephemeral key, which is only suitable for trying the app. Moving from that key to the permanent one requires uninstalling the preview first, which removes its local data.
+2. For local Gradle signing set `VITRO_KEYSTORE` to its absolute path and configure `VITRO_KEYSTORE_PASSWORD`, `VITRO_KEY_ALIAS` and `VITRO_KEY_ALIAS_PASSWORD`. For trusted CI, configure repository Actions secrets with those password/alias names and `VITRO_KEYSTORE_BASE64` for the keystore contents. Do not commit these values. Use the same key for every version.
+3. Increase both `versionCode` and `versionName` in `android/app/build.gradle`. Build with JDK 17, Android SDK 35 and Gradle 8.10.2 (`cd android && gradle assembleRelease`). When approved for distribution, attach `Vitro-android.apk` to a stable GitHub release tagged `vX.Y.Z` matching the APK version. Only the **latest** stable release is checked. The preview workflow never publishes a release.
+
 ## Development
 
-Use Node.js 20 or newer, npm and a desktop environment with the system libraries required by Electron 33. From the repository root:
+Use Node.js 22.12 or newer, npm and a desktop environment with the system libraries required by Electron 43. From the repository root:
 
 ```sh
 npm ci --prefix desktop
@@ -24,6 +46,7 @@ npm start
 ```sh
 npm run check   # syntax and repository structure
 npm test        # shared router, storage and desktop routing tests
+npm run sync-shared && node --test desktop/test/profile.test.js
 npm run smoke   # Linux: needs Electron, Xvfb, xvfb-run, xauth, Openbox and xprop
 npm --prefix desktop run test:frame  # Windows or macOS (screen access needed for traffic lights)
 ```
