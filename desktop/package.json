@@ -1,14 +1,14 @@
 {
   "name": "vitro",
   "productName": "Vitro",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Vitro — ultra-fast, zero-bloat web browser shell",
   "private": true,
   "author": "Vitro",
   "main": "src/main.js",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "sync-shared": "node scripts/sync-shared.js",
@@ -20,14 +20,15 @@
     "test:frame": "npm run sync-shared && node test/launch.js frame"
   },
   "devDependencies": {
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "electron": "^43.9.2",
+    "electron-builder": "^26.8.1"
   },
   "build": {
     "appId": "com.vitro.shell",
     "productName": "Vitro",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "branding"
     },
     "asar": true,
     "files": [
@@ -40,7 +41,8 @@
         "nsis",
         "portable"
       ],
-      "artifactName": "Vitro-${version}-${arch}.${ext}"
+      "artifactName": "Vitro-${version}-${arch}.${ext}",
+      "icon": "branding/icon.ico"
     },
     "mac": {
       "target": [
@@ -55,7 +57,26 @@
       ],
       "category": "Network",
       "artifactName": "Vitro-${version}-${arch}.${ext}"
+    },
+    "icon": "branding/icon.png",
+    "nsis": {
+      "artifactName": "Vitro-Setup-${version}-${arch}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerSidebar": "branding/sidebar.bmp",
+      "uninstallerSidebar": "branding/sidebar.bmp",
+      "installerIcon": "branding/icon.ico",
+      "uninstallerIcon": "branding/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
+    },
+    "portable": {
+      "artifactName": "Vitro-Portable-${version}-${arch}.${ext}"
     }
   },
-  "homepage": "https://github.com/Cooreo/Vitro"
+  "homepage": "https://github.com/Cooreo/Vitro",
+  "dependencies": {
+    "@ghostery/adblocker": "^2.20.3"
+  }
 }
