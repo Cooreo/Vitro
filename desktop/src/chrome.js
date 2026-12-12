@@ -1,6 +1,7 @@
 'use strict';
 const { send } = browser;
 const paths = {
+  new:"M4 12h16M12 4v16",
   minimize:'M5 12h14', maximize:'M5 5h14v14H5z', quit:'M5 5l14 14M5 19L19 5',
   back:'M20 12H4m7-7-7 7 7 7', forward:'M4 12h16m-7-7 7 7-7 7',
   reload:'M20 10A8 8 0 1 0 19 16M20 4v6h-6', stop:'M6 6l12 12M6 18 18 6',
@@ -20,6 +21,7 @@ for (const button of document.querySelectorAll('button')) {
 }
 let current = '';
 browser.onState(state => {
+  renderTabs(state);
   current = state.url;
   if (document.activeElement !== input) input.value = current;
   document.querySelector('span').innerHTML = icon(current.startsWith('https:') ? 'lock' : 'globe');
@@ -43,3 +45,48 @@ input.form.onsubmit = event => {
   input.blur();
   if (url) send('navigate', url);
 };
+
+const strip = document.querySelector('section');
+strip.onwheel = event => { strip.scrollLeft += event.deltaY; };
+strip.ondragover = event => event.preventDefault();
+strip.ondrop = event => {
+  event.preventDefault();
+  const id = Number(event.dataTransfer.getData('application/x-vitro-tab'));
+  const index = [...strip.children].filter(node => {
+    const box = node.getBoundingClientRect();
+    return Number(node.dataset.id) !== id && event.clientX > box.left + box.width / 2;
+  }).length;
+  send('move', { id, index });
+};
+function tabNode(id) {
+  const node = document.createElement('div');
+  node.setAttribute('role', 'tab');
+  node.dataset.id = id;
+  node.draggable = true;
+  node.innerHTML = `<span>${icon('globe')}<img referrerpolicy="no-referrer" alt=""></span><label></label><button title="Close tab">${icon('stop')}</button>`;
+  const img = node.querySelector('img');
+  img.onerror = () => img.removeAttribute('src');
+  node.ondragstart = event => event.dataTransfer.setData('application/x-vitro-tab', String(id));
+  node.onclick = event => send(event.target.closest('button') ? 'close' : 'select', id);
+  return node;
+}
+function renderTabs(state) {
+  const old = strip.querySelector('[aria-selected=true]');
+  const nodes = new Map([...strip.children].map(node => [Number(node.dataset.id), node]));
+  state.tabs.forEach(({ id, title, favicon }, index) => {
+    const node = nodes.get(id) || tabNode(id);
+    nodes.delete(id);
+    if (strip.children[index] !== node) strip.insertBefore(node, strip.children[index] || null);
+    node.setAttribute('aria-selected', id === state.active);
+    node.title = node.querySelector('label').textContent = title;
+    const img = node.querySelector('img');
+    if (!favicon) img.removeAttribute('src');
+    else if (img.src !== favicon) img.src = favicon;
+  });
+  for (const node of nodes.values()) node.remove();
+  const selected = strip.querySelector('[aria-selected=true]');
+  if (selected !== old) {
+    input.blur();
+    selected.scrollIntoView({ inline: 'nearest' });
+  }
+}
