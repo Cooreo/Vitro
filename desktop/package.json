@@ -50,7 +50,6 @@
     },
     "linux": {
       "target": [
-        "deb",
         "tar.gz"
       ],
       "category": "Network",
