@@ -19,6 +19,8 @@ jobs:
   auto-merge:
     name: Merge approved feature/release PRs
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
