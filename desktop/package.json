@@ -16,7 +16,8 @@
     "start": "electron .",
     "prepack": "node scripts/sync-shared.js",
     "dist": "npm run sync-shared && electron-builder",
-    "smoke": "npm run sync-shared && xvfb-run -a -s \"-screen 0 1440x960x24\" node test/launch.js"
+    "smoke": "npm run sync-shared && xvfb-run -a -s \"-screen 0 1440x960x24\" node test/launch.js",
+    "test:frame": "npm run sync-shared && node test/launch.js frame"
   },
   "devDependencies": {
     "electron": "^33.2.1",
