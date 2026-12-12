@@ -34,6 +34,7 @@ jobs:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install -y xvfb xauth openbox x11-utils libgtk-3-0 libnss3 libasound2
       - run: npm ci --prefix desktop
+      - run: npm run sync-shared && node --test desktop/test/profile.test.js
       - name: Clear checked-in captures before collecting fresh artifacts
         run: rm -f docs/screenshots/*.png
       - shell: bash

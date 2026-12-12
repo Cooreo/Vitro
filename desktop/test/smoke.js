@@ -87,6 +87,11 @@ async function run() {
 
   let hits = 0;
   const server = http.createServer((req, res) => {
+    if (req.url === '/download') {
+      res.writeHead(200, { 'Content-Disposition': 'attachment; filename=sample.txt' });
+      res.end('Vitro download');
+      return;
+    }
     if (req.url === '/') hits++;
     res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
     const query = new URL(req.url, 'http://localhost').searchParams.get('q');
@@ -127,6 +132,45 @@ async function run() {
   console.log('PASS toolbar mouse clicks: back, forward, reload');
   await click(page, 'h1');
   await wait('web page focused', () => page.isFocused());
+  key(page, 'F', ['control']);
+  const finder = await wait('find panel', () => views()[1]?.webContents);
+  await wait(
+    'find focused',
+    async () =>
+      finder.isFocused() &&
+      (await finder.executeJavaScript('document.activeElement.tagName === "INPUT"')),
+  );
+  await finder.insertText('night skies');
+  await wait('two matches', () =>
+    finder.executeJavaScript('document.querySelector("output").value.endsWith("/2")'),
+  );
+  key(finder, 'Escape');
+  await wait('find closed', () => page.isFocused() && views().length === 1);
+  await click(chrome, '[data-action=menu]');
+  const menu = await wait('menu view', () => views()[1]?.webContents);
+  await wait('menu focused', () => menu.isFocused());
+  await click(menu, '[data-action=larger]');
+  await wait('zoom in', () => page.getZoomFactor() > 1);
+  await click(menu, '[data-action=reset]');
+  await wait('reset zoom', () => Math.abs(page.getZoomFactor() - 1) < 0.001);
+  key(menu, 'Escape');
+  await wait('menu closed', () => views().length === 1 && page.isFocused());
+  const file = path.join(app.getPath('userData'), 'sample.txt');
+  session.defaultSession.once('will-download', (_, item) => item.setSavePath(file));
+  page.downloadURL(url + 'download');
+  await wait('download', () => require('../src/downloads').list()[0]?.state === 'completed');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'Vitro download');
+  key(page, 'J', ['control']);
+  const downloads = await wait('downloads', () => views()[1]?.webContents);
+  await wait(
+    'download in list',
+    async () =>
+      downloads.isFocused() &&
+      (await downloads.executeJavaScript('document.body.innerText.includes("sample.txt")')),
+  );
+  key(downloads, 'Escape');
+  await wait('downloads closed', () => page.isFocused() && views().length === 1);
+  console.log('PASS Ctrl+F matches, menu zoom/reset, downloaded file and Ctrl+J');
   key(page, 'L', ['control']);
   await wait('Ctrl+L selects URL', () =>
     chrome.executeJavaScript(`(() => {
