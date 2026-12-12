@@ -50,7 +50,8 @@
     },
     "linux": {
       "target": [
-        "deb"
+        "deb",
+        "tar.gz"
       ],
       "category": "Network",
       "artifactName": "Vitro-${version}-${arch}.${ext}"
