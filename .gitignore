@@ -1,0 +1,33 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Electron builds
+desktop/release/
+desktop/dist/
+desktop/release/*
+desktop/out/
+
+# Android builds
+android/.gradle/
+android/.kotlin/
+android/app/build/
+android/app/.cxx/
+android/build/
+android/captures/
+android/local.properties
+*.apk
+
+# State
+window-state.json
+settings.json
+
+# Generated shared assets (sync-shared.js)
+desktop/assets/

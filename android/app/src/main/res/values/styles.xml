@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Translucent wallpaper-peek theme (API 29+). Edge-to-edge is enabled at
+         runtime by MainActivity (enableEdgeToEdge on API 35). -->
+    <style name="Theme.Vitro" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowTranslucentStatus">true</item>
+        <item name="android:windowTranslucentNavigation">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowTitle"></item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorAccent">#8D7BFF</item>
+        <item name="android:colorPrimary">#0A0820</item>
+        <item name="android:colorPrimaryDark">#07041A</item>
+    </style>
+</resources>

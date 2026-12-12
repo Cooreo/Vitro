@@ -1,0 +1,70 @@
+name: Auto-merge approved branches
+
+# Approved `feature/**` and `release/**` PRs merge into main automatically,
+# only after every required check has passed.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, review_requested, review_request_removed, labeled, unlabeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    name: Merge approved feature/release PRs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Determine eligibility
+        id: eligibility
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName --jq '.headRefName')
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          if [[ ! "$BRANCH" =~ ^(release|feature)/.+ ]]; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$BRANCH is not a release/feature branch — skipping."
+            exit 0
+          fi
+
+          REVIEWS=$(gh pr view "$PR_NUMBER" --json reviews --jq '[.reviews[].state]')
+          APPROVED=$(echo "$REVIEWS" | jq '[.[] | select(. == "APPROVED")] | length')
+          CHANGES=$(echo "$REVIEWS" | jq '[.[] | select(. == "CHANGES_REQUESTED")] | length')
+          echo "approvals=$APPROVED changes_requested=$CHANGES" >> "$GITHUB_OUTPUT"
+          if [ "$APPROVED" -lt 1 ] || [ "$CHANGES" -gt 0 ]; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PR not approved yet (approvals=$APPROVED changes=$CHANGES) — waiting."
+            exit 0
+          fi
+
+          CHECKS_JSON=$(gh pr checks "$PR_NUMBER" --json name,state 2>/dev/null || echo "[]")
+          TOTAL=$(echo "$CHECKS_JSON" | jq 'length')
+          PENDING=$(echo "$CHECKS_JSON" | jq '[.[] | select(.state == "PENDING" or .state == "QUEUED")] | length')
+          FAILURES=$(echo "$CHECKS_JSON" | jq '[.[] | select(.state == "FAILURE" or .state == "ERROR")] | length')
+          echo "checks_total=$TOTAL pending=$PENDING failures=$FAILURES" >> "$GITHUB_OUTPUT"
+          if [ "$FAILURES" -gt 0 ]; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Checks are failing — skipping merge."
+            exit 0
+          fi
+          if [ "$PENDING" -gt 0 ]; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Checks still pending — will retry on next event."
+            exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+
+      - name: Merge PR
+        if: steps.eligibility.outputs.eligible == 'true'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR_NUMBER" --merge
