@@ -101,8 +101,8 @@ async function run() {
   );
   const { DatabaseSync } = require('node:sqlite');
   const visits = new DatabaseSync(path.join(folder, 'History'));
-  visits.exec(`CREATE TABLE urls(url,title,last_visit_time);
-    INSERT INTO urls VALUES ('https://example.org', 'Example site', 1)`);
+  visits.exec(`CREATE TABLE urls(url,title,last_visit_time,visit_count);
+    INSERT INTO urls VALUES ('https://example.org', 'Example site', 11644473600000000, 1)`);
   visits.close();
   await click(page, '[value=history]');
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });

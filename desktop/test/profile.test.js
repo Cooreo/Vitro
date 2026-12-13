@@ -81,7 +81,7 @@ test('Chromium and Firefox imports use a read-only preview and deduplicate each 
   );
   const history = new DatabaseSync(path.join(folder, 'History'));
   history.exec(
-    `CREATE TABLE urls (url,title,last_visit_time); INSERT INTO urls VALUES ('https://example.com','site',10)`,
+    `CREATE TABLE urls (url,title,last_visit_time,visit_count); INSERT INTO urls VALUES ('https://example.com','site',11644473600000000,1)`,
   );
   history.close();
   for (const browser of ['Helium', 'Chrome', 'Opera']) {
@@ -106,5 +106,98 @@ test('Chromium and Firefox imports use a read-only preview and deduplicate each 
   assert.equal(store.merge(firefox, true).history.duplicates, 1);
   assert.equal(store.read().bookmarks[0].title, 'firefox');
   store.clear();
-  assert.deepEqual(store.read(), { bookmarks: [], history: [] });
+  assert.deepEqual(store.read(), { bookmarks: [], history: [], engines: [] });
+});
+
+const { fixture } = require('./chromium-fixture');
+const { discover, defaultRoots } = require('../src/discovery');
+const { chromiumTime, scan, library, categories } = require('../src/importer');
+function temporary(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vitro-profile-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+test('Chromium microseconds convert to UTC Unix milliseconds without early rounding', () => {
+  assert.equal(new Date(chromiumTime(0n)).toISOString(), '1601-01-01T00:00:00.000Z');
+  assert.equal(chromiumTime(11644473600000000n), 0);
+  assert.equal(chromiumTime(11644473599999999n), -1);
+  assert.equal(
+    new Date(chromiumTime(13348540800123999n)).toISOString(),
+    '2024-01-01T00:00:00.123Z',
+  );
+});
+test('discover existing profiles only across both Windows roots, macOS and Linux', async (t) => {
+  const home = temporary(t);
+  const roots = defaultRoots('win32', {
+    LOCALAPPDATA: path.join(home, 'Local'),
+    APPDATA: path.join(home, 'Roaming'),
+  });
+  const apple = defaultRoots('darwin', {}, home),
+    linux = defaultRoots('linux', {}, home);
+  const paths = [
+    path.join(roots[0], 'Helium', 'User Data', 'Default'),
+    path.join(roots[1], 'Helium', 'Profile 2'),
+    path.join(apple[0], 'net.imput.helium', 'Default'),
+    path.join(linux[0], 'helium', 'Default'),
+    ...roots.map((root) => path.join(root, 'Opera Software', 'Opera GX Stable')),
+    path.join(apple[0], 'com.operasoftware.OperaGX', 'Default'),
+    path.join(linux[0], 'opera-gx', 'Profile 3'),
+  ];
+  paths.forEach(fixture);
+  fs.mkdirSync(path.join(roots[0], 'Helium', 'Profile 9'));
+  const found = await discover([...roots, ...apple, ...linux]);
+  assert.deepEqual(found.map((p) => p.folder).sort(), paths.sort());
+  assert.equal(found.filter((p) => p.browser === 'Helium').length, 4);
+});
+for (const browser of ['Helium', 'Opera GX'])
+  test(`${browser} retains folders, visit metadata and custom templates without modifying source`, async (t) => {
+    const dir = temporary(t),
+      folder = fixture(path.join(dir, 'Default'));
+    const snapshot = () =>
+      fs.readdirSync(folder).map((name) => [name, fs.readFileSync(path.join(folder, name))]);
+    const before = snapshot();
+    const store = library(dir);
+    fs.writeFileSync(
+      path.join(dir, 'imported.json'),
+      JSON.stringify({
+        bookmarks: [{ title: 'Original', url: 'https://moon.example/' }],
+        history: [],
+      }),
+    );
+    const batch = await scan({ browser, folder, selected: categories });
+    const result = store.merge(batch, true);
+    assert.equal(result.bookmarks.duplicates, 2);
+    assert.equal(result.engines.skipped, 2);
+    const data = store.read();
+    assert.deepEqual(data.bookmarks[0].folders, [
+      `Imported from ${browser}`,
+      'Bookmarks bar',
+      'Astronomy',
+    ]);
+    assert.equal(data.bookmarks[1].title, 'Original');
+    assert.equal(data.history[0].lastVisitTime, 1704067200123);
+    assert.equal(data.history[0].visitCount, 7);
+    assert.equal(data.engines[0].keyword, 'sky');
+    assert.equal(data.engines[0].url, 'https://sky.example/search?q={searchTerms}&lang=en');
+    assert.equal(store.merge(batch, true).engines.duplicates, 1);
+    assert.deepEqual(store.read(), data);
+    assert.deepEqual(snapshot(), before);
+  });
+test('corrupt, missing and newer source files are isolated by category', async (t) => {
+  const folder = fixture(temporary(t));
+  const options = { folder, browser: 'Helium', selected: categories };
+  fs.rmSync(path.join(folder, 'Web Data'));
+  fs.writeFileSync(path.join(folder, 'History'), 'broken');
+  const partial = await scan(options);
+  assert.equal(partial.bookmarks.rows.length, 3);
+  assert.match(partial.engines.error, /not found/);
+  assert.match(partial.history.error, /Corrupt/);
+  const folder2 = fixture(temporary(t));
+  const db = new (require('node:sqlite').DatabaseSync)(path.join(folder2, 'History'));
+  db.exec("CREATE TABLE meta(key,value); INSERT INTO meta VALUES ('version',9999)");
+  db.close();
+  const newer = await scan({ ...options, folder: folder2 });
+  assert.match(newer.history.error, /Newer/);
+  assert.equal(newer.engines.rows.length, 1);
+  assert.equal(library(folder2).merge(newer, true, ['sky']).engines.count, 0);
 });
