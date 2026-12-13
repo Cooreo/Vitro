@@ -42,19 +42,27 @@ Open **Menu → Settings** or enter `vitro://settings` to choose System (default
 
 Find text with Ctrl/Cmd+F, view downloads with Ctrl/Cmd+J, and zoom with Ctrl/Cmd plus +, − or 0. Completed downloads can be shown in their folder. With startup restoration enabled (the default), tab URLs and selection are saved locally to `tabs.json` in the Electron user data directory. Turning restoration off removes the saved list without closing current tabs. Restoring tabs brings back addresses, not form data or full navigation histories. Ghostery’s network filter engine applies the bundled third-party domain rules locally; this is not a complete EasyList subscription.
 
+### Windows updates
+
+Packaged Windows x64 builds check for a newer stable release when focused, at most daily after a successful check. Use **Settings → Updates → Check for updates** to check immediately. Both platforms examine up to 100 recent GitHub releases of `Cooreo/Vitro`, skip drafts and prereleases, and select the highest newer version with the right asset. These requests do not include browsing URLs. CI preview artifacts are not published updates.
+
+The Windows updater asks before downloading `Vitro-Setup-X.Y.Z-x64.exe` or `Vitro-Portable-X.Y.Z-x64.exe` to a new folder in Downloads. It requires the GitHub asset size and SHA-256 digest to match. This checks integrity, not publisher identity. Installers are unsigned: review the prompt before choosing to launch setup and quit. Portable downloads open in Explorer instead; close Vitro and run the new file yourself. The portable executable is not overwritten.
+
 ## Android
 
 The native header and new tab share the same search engine. **Menu → Search engine** switches between DuckDuckGo (default), Google, and Wikipedia. Web pages use the default Android WebView user agent. Reload and Stop are in the overflow menu.
 
 [Android header](docs/screenshots/android-header.png) · [Overflow menu](docs/screenshots/android-overflow.png) — captured on an Android 15 emulator.
 
-There is no manual update button in the preview. The app checks GitHub’s latest stable release on foreground entry, at most once per day after a successful check. The check contacts GitHub without tab URLs. If a newer Android build exists, users can download it from the prompt. The updater checks the package, version and signing certificate before invoking the Android installer. Android requires user approval; there is no silent installer.
+The app checks automatically on foreground entry, at most daily after a successful check. **Menu → About Vitro** shows the installed version, last successful check and **Check now**. A newer desktop-only release does not mask earlier Android updates. The app asks before downloading, checks the file size and GitHub digest when supplied, then validates package name, version code, version name and signer. Android requires user approval; there is no silent installer.
+
+The preview upgrade test installs a lower-version build, changes the search engine, and upgrades in place with the same signing key. The baseline artifact is for CI only. For manual testing use **Vitro-Android**. An APK from a different preview run may have a different key. Do not uninstall a previous build unless you can afford to lose its data.
 
 **Maintainer setup before distributing updatable builds:**
 
 1. Generate and securely back up a persistent Android signing keystore outside the repository. The test workflow defaults to an ephemeral key, which is only suitable for trying the app. Moving from that key to the permanent one requires uninstalling the preview first, which removes its local data.
 2. For local Gradle signing set `VITRO_KEYSTORE` to its absolute path and configure `VITRO_KEYSTORE_PASSWORD`, `VITRO_KEY_ALIAS` and `VITRO_KEY_ALIAS_PASSWORD`. For trusted CI, configure repository Actions secrets with those password/alias names and `VITRO_KEYSTORE_BASE64` for the keystore contents. Do not commit these values. Use the same key for every version.
-3. Increase both `versionCode` and `versionName` in `android/app/build.gradle`. Build with JDK 17, Android SDK 35 and Gradle 8.10.2 (`cd android && gradle assembleRelease`). When approved for distribution, attach `Vitro-android.apk` to a stable GitHub release tagged `vX.Y.Z` matching the APK version. Only the **latest** stable release is checked. The preview workflow never publishes a release.
+3. Increase both `versionCode` and `versionName` in `android/app/build.gradle`. Build with JDK 17, Android SDK 35 and Gradle 8.10.2 (`cd android && gradle assembleRelease`). When approved for distribution, attach `Vitro-android.apk` to a stable GitHub release tagged `vX.Y.Z` matching the APK version. The release workflow does not currently attach Android builds automatically. The preview workflow never publishes a release.
 
 ## Development
 

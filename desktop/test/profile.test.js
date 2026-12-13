@@ -237,3 +237,34 @@ test('Windows update downloads reject corrupt, incomplete and oversized data bef
   const file = await download(update, dir, request('fixture'));
   assert.equal(fs.readFileSync(file, 'utf8'), 'fixture');
 });
+
+test('automatic Windows checks persist the daily limit; manual checks and consent are independent', async (t) => {
+  const { windowsUpdates } = require('../src/updates');
+  const folder = temporary(t);
+  const events = [];
+  const win = { isFocused: () => true, isDestroyed: () => false };
+  const app = { getVersion: () => '0.3.0', getPath: () => folder, quit: () => events.push('quit') };
+  const answers = [1, 0, 1];
+  const dialog = { showMessageBox: async () => ({ response: answers.shift() }) };
+  const shell = {
+    showItemInFolder: () => events.push('reveal'),
+    openPath: async () => {
+      events.push('open');
+      return '';
+    },
+  };
+  t.mock.method(global, 'fetch', async (url) => {
+    if (url.startsWith('https://api.github.com/')) {
+      events.push('check');
+      return Response.json([release('0.4.0'), release('0.4.0', 'Portable')]);
+    }
+    events.push('download');
+    return { ok: true, url, body: new Response('fixture').body };
+  });
+  const create = () => windowsUpdates(win, { app, dialog, shell });
+  await create().check();
+  await create().check();
+  assert.deepEqual(events, ['check']);
+  await create().check(true);
+  assert.deepEqual(events, ['check', 'check', 'download', 'reveal']);
+});
