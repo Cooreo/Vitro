@@ -2,6 +2,8 @@
 
 Vitro is a preview browser for Windows (Electron) and Android 10+ (system WebView). Test builds are not production releases. Avoid sensitive browsing on preview builds.
 
+[Remaining work and onboarding plans](docs/roadmap.md)
+
 ## Try a build
 
 Open a successful [Test builds run](https://github.com/Cooreo/Vitro/actions/workflows/preview.yml) while signed into GitHub. Download a ZIP under **Artifacts**, then extract it. Builds expire after 30 days.
@@ -16,13 +18,19 @@ Open a successful [Test builds run](https://github.com/Cooreo/Vitro/actions/work
 
 The window has a horizontal tab strip and a navigation toolbar above the page. The main process owns tab order, selection and closed URLs. Each page has its own `WebContentsView`; the menu uses a separate, bounded view.
 
-`vitro://newtab` centers a search pill inside a small animated canvas. Reduced motion keeps the shape still. The toolbar and new tab use the same desktop routing function: web addresses default to HTTPS, explicit bangs such as `!gh electron` use the shared router, and other text goes to Google. The shared module retains the custom bang store.
+`vitro://newtab` centers a search pill inside a small animated canvas. Reduced motion keeps the shape still. The toolbar and new tab use the same desktop routing function: web addresses default to HTTPS, explicit bangs such as `!gh electron` use the shared router, and other text goes to your selected search engine (Google by default). The shared module retains the custom bang store.
+
+Open **Menu → Settings** or enter `vitro://settings` to choose System (default), Light, or Dark and pick Google, DuckDuckGo, or Wikipedia. Both choices are saved in the desktop profile. The tab strip and toolbar use an opaque page background when available, then a matching theme-color meta tag, then the selected theme. Menus and internal pages use the selected theme.
 
 Find text with Ctrl/Cmd+F, view downloads with Ctrl/Cmd+J, and zoom with Ctrl/Cmd plus +, − or 0. Completed downloads can be shown in their folder. Tab URLs and selection are saved locally to `tabs.json` in the Electron user data directory. This restores addresses, not form data or full navigation histories. Ghostery’s network filter engine applies the bundled third-party domain rules locally; this is not a complete EasyList subscription.
 
 ## Android
 
-The Android build uses the shared search page and router, a native address bar, a tab picker, and a menu with **Check for updates**. The app checks GitHub’s latest stable release on foreground entry, at most once per day after a successful check. The check contacts GitHub without tab URLs. If a newer Android build exists, users can download it from the prompt. The updater checks the package, version and signing certificate before invoking the Android installer. Android requires user approval; there is no silent installer.
+The native header and new tab share the same search engine. **Menu → Search engine** switches between DuckDuckGo (default), Google, and Wikipedia. Web pages use the default Android WebView user agent. Reload and Stop are in the overflow menu.
+
+[Android header](docs/screenshots/android-header.png) · [Overflow menu](docs/screenshots/android-overflow.png) — captured on an Android 15 emulator.
+
+There is no manual update button in the preview. The app checks GitHub’s latest stable release on foreground entry, at most once per day after a successful check. The check contacts GitHub without tab URLs. If a newer Android build exists, users can download it from the prompt. The updater checks the package, version and signing certificate before invoking the Android installer. Android requires user approval; there is no silent installer.
 
 **Maintainer setup before distributing updatable builds:**
 
@@ -55,7 +63,7 @@ The smoke command starts Electron with a temporary profile, serves a local test 
 
 ### Screenshots from the running app
 
-All images below come from the same Linux smoke run.
+The desktop images below come from a Linux smoke run.
 
 - [Logo](docs/screenshots/logo.png) — direct page capture of the full droplet and Vitro wordmark.
 - [New tab](docs/screenshots/newtab.png) — toolbar and initial new tab with the search field and canvas.
