@@ -117,6 +117,7 @@ input::placeholder {
   color: var(--muted);
 }
 section {
+  position: relative;
   display: flex;
   gap: 4px;
   min-width: 0;
@@ -286,4 +287,7 @@ span:has(img[src]) svg {
   font-size: 14px;
   color: var(--muted);
   margin: 12px 0 34px;
+}
+[role='tab'], [data-action='new'] {
+  transform-origin: left center;
 }

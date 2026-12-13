@@ -142,6 +142,7 @@ function publish() {
   const { wc } = active;
   win.webContents.send('state', {
     engine: prefs.values.engine,
+    restoring,
     pageColor: active.color,
     active: wc.id,
     tabs: tabs.map((tab) => ({

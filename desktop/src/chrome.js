@@ -109,9 +109,42 @@ function tabNode(id) {
   node.onclick = (event) => send(event.target.closest('button') ? 'close' : 'select', id);
   return node;
 }
+// Animate only structural changes. Title, favicon and loading updates must
+// not interrupt a tab that is already settling into its slot.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const moving = new Map();
+function slide(node, from, duration) {
+  moving.get(node)?.cancel();
+  const animation = node.animate([from, {transform: 'none', opacity: 1}], {
+    duration, easing: 'cubic-bezier(.2,.85,.25,1)',
+  });
+  moving.set(node, animation);
+  animation.onfinish = animation.oncancel = () => {
+    if (moving.get(node) === animation) moving.delete(node);
+  };
+}
+reduceMotion.addEventListener('change', () => {
+  if (reduceMotion.matches) for (const animation of moving.values()) animation.cancel();
+});
+function slots() {
+  return new Map([...strip.children, buttons.new].map(node =>
+    [node, {left: node.offsetLeft, width: node.offsetWidth}]));
+}
+function settleTabs(before) {
+  for (const [node, box] of slots()) {
+    const old = before.get(node);
+    if (!old) {
+      slide(node, {opacity: 0, transform: 'translateY(7px) scale(.92)'}, 205);
+    } else if (old.left !== box.left || old.width !== box.width) {
+      slide(node, {transform: `translateX(${old.left - box.left}px) scaleX(${old.width / box.width})`}, 175);
+    }
+  }
+}
 function renderTabs(state) {
   const old = strip.querySelector('[aria-selected=true]');
   const nodes = new Map([...strip.children].map((node) => [Number(node.dataset.id), node]));
+  const animate = !state.restoring && !reduceMotion.matches && nodes.size !== state.tabs.length;
+  const before = animate && slots();
   state.tabs.forEach(({ id, title, favicon }, index) => {
     const node = nodes.get(id) || tabNode(id);
     nodes.delete(id);
@@ -126,8 +159,9 @@ function renderTabs(state) {
   const selected = strip.querySelector('[aria-selected=true]');
   if (selected !== old) {
     input.blur();
-    selected?.scrollIntoView({ inline: 'nearest' });
   }
+  if (selected && (selected !== old || animate)) selected.scrollIntoView({inline:'nearest',block:'nearest'});
+  if (before) settleTabs(before);
 }
 
 // Resolve both forms here so they share the same custom bang store.
