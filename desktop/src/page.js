@@ -8,6 +8,7 @@ if (process.isMainFrame && location.href === 'vitro://newtab/') {
 }
 if (process.isMainFrame && ['vitro://welcome/', 'vitro://settings/'].includes(location.href)) {
   contextBridge.exposeInMainWorld('settings', {
+    updates: (manual = false) => ipcRenderer.invoke('windows-updates', manual),
     profiles: () => ipcRenderer.invoke('profiles'),
     importProfile: (index, selected) => ipcRenderer.invoke('import-profile', index, selected),
     onProgress: (callback) => ipcRenderer.on('import-progress', (_, key) => callback(key)),

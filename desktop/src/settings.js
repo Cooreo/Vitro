@@ -209,3 +209,24 @@ start.onclick = async () => {
     dismiss.focus();
   }
 };
+
+settings.updates().then((info) => {
+  if (!info) return;
+  $('#updates').hidden = false;
+  $('#version').textContent =
+    `Vitro ${info.version} · Windows ${info.portable ? 'portable' : 'installer'} · Checks daily`;
+  const button = $('#check-update');
+  button.onclick = async () => {
+    button.disabled = true;
+    const status = $('#update-status');
+    status.textContent = 'Checking GitHub for a stable update…';
+    try {
+      const result = await settings.updates(true);
+      status.textContent = result?.message || 'Return to Settings and try again.';
+    } catch {
+      status.textContent = 'Could not check for updates.';
+    } finally {
+      button.disabled = false;
+    }
+  };
+});

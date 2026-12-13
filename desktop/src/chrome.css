@@ -552,6 +552,7 @@ nav button:is([data-action='reload'], [data-action='stop']) {
   gap: 10px;
 }
 #sources button,
+#check-update,
 #transfer button {
   width: auto;
   padding: 0 22px;
@@ -567,6 +568,7 @@ nav button:is([data-action='reload'], [data-action='stop']) {
   color: var(--spray);
   font-size: 18px;
 }
+#check-update:hover,
 #sources button:hover,
 #transfer button:hover {
   background: var(--hover);

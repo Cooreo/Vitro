@@ -54,6 +54,7 @@ for (const jsf of [
   'desktop/src/menu.js',
   'desktop/src/settings.js',
   'desktop/src/welcome.js',
+  'desktop/src/updates.js',
   'desktop/src/importer.js',
   'desktop/src/discovery.js',
   'desktop/src/downloads.js',

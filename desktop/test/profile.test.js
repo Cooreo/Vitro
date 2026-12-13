@@ -201,3 +201,39 @@ test('corrupt, missing and newer source files are isolated by category', async (
   assert.equal(newer.engines.rows.length, 1);
   assert.equal(library(folder2).merge(newer, true, ['sky']).engines.count, 0);
 });
+
+const { selectRelease, download } = require('../src/updates');
+const digest =
+  'sha256:' + require('node:crypto').createHash('sha256').update('fixture').digest('hex');
+function release(version, flavor = 'Setup') {
+  return {
+    tag_name: 'v' + version,
+    assets: [{ state: 'uploaded', size: 7, digest, name: `Vitro-${flavor}-${version}-x64.exe` }],
+  };
+}
+test('Windows releases require exact flavor, newer stable version and a SHA-256 digest', () => {
+  const releases = [
+    release('0.10.0'),
+    release('0.11.0', 'Portable'),
+    release('0.9.0'),
+    { ...release('1.0.0'), draft: true },
+    { ...release('1.1.0'), prerelease: true },
+    { tag_name: 'v2.0.0', assets: [] },
+  ];
+  assert.equal(selectRelease(releases, '0.3.0', false).version, '0.10.0');
+  assert.equal(selectRelease(releases, '0.3.0', true).version, '0.11.0');
+  assert.equal(selectRelease(releases, '0.10.0', false), undefined);
+  releases[0].assets[0].digest = null;
+  assert.throws(() => selectRelease(releases, '0.3.0', false), /Unverifiable/);
+});
+test('Windows update downloads reject corrupt, incomplete and oversized data before exposing a file', async (t) => {
+  const dir = temporary(t);
+  const update = selectRelease([release('0.4.0')], '0.3.0', false);
+  const request = (body) => async (url) => ({ ok: true, url, body: new Response(body).body });
+  for (const body of ['forgery', 'bad', 'oversized']) {
+    await assert.rejects(download(update, dir, request(body)));
+    assert.deepEqual(fs.readdirSync(dir), []);
+  }
+  const file = await download(update, dir, request('fixture'));
+  assert.equal(fs.readFileSync(file, 'utf8'), 'fixture');
+});

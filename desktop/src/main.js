@@ -3,6 +3,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
   dialog,
+  shell,
   nativeTheme,
   protocol,
   net,
@@ -448,6 +449,15 @@ function trusted(event, ...pages) {
   );
 }
 
+let updates;
+ipcMain.handle('windows-updates', async (event, manual) => {
+  if (!trusted(event, SETTINGS) || !updates) return;
+  return {
+    version: updates.version,
+    portable: updates.portable,
+    message: manual === true ? await updates.check(true) : '',
+  };
+});
 let library;
 function syncEngines() {
   try {
@@ -638,6 +648,13 @@ app.whenReady().then(async () => {
   });
   for (const event of ['show', 'hide', 'blur', 'focus', 'minimize', 'restore'])
     win.on(event, updateMotion);
+  if (app.isPackaged && process.platform === 'win32' && process.arch === 'x64') {
+    updates = require('./updates').windowsUpdates(win, { app, dialog, shell });
+    const check = () => updates.check();
+    win.on('focus', check);
+    const timer = setInterval(check, 3600000);
+    win.once('closed', () => clearInterval(timer));
+  }
   win.show();
   win.focus();
   if (!active.pendingHome) active.wc.focus();
