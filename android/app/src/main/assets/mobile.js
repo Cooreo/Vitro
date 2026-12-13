@@ -3,8 +3,8 @@ window.newTab = {
   setEngine(name) {
     engine = name;
     const field = document.querySelector('input');
-    field.placeholder = `Search ${name} or type a URL`;
-    field.setAttribute('aria-label', field.placeholder);
+    field.placeholder = `Search ${name}`;
+    field.setAttribute('aria-label', `Search ${name} or type a URL`);
   },
   submit(value) {
     const target = VitroShared.browserTarget(value, undefined, engine);

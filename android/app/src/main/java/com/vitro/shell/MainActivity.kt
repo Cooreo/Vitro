@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
             setHintTextColor(getColor(R.color.muted))
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.arrow, 0, 0, 0)
             compoundDrawablePadding = dp(8)
-            hint = "Search or type a URL"; textSize = 14f; setSingleLine(); setSelectAllOnFocus(true)
+            hint = "Search or URL"; textSize = 14f; setSingleLine(); setSelectAllOnFocus(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setOnEditorActionListener { _, action, event ->
