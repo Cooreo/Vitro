@@ -277,10 +277,10 @@ function command(action, value) {
       navigate(value);
       break;
     case 'back':
-      wc.navigationHistory.goBack();
+      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
       break;
     case 'forward':
-      wc.navigationHistory.goForward();
+      if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
       break;
     case 'reload':
       wc.reload();

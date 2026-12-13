@@ -74,6 +74,8 @@ async function run() {
   assert.ok(width > 0 && height > 92);
   assert.deepEqual(first.getBounds(), { x: 0, y: 92, width, height: height - 92 });
   console.log(`PASS ${page.getTitle()} view ${width}x${height - 92}`);
+  const forwardDisabled = () => chrome.executeJavaScript(`document.querySelector('[data-action=forward]').disabled`);
+  assert.equal(await forwardDisabled(), true);
   await screenshot(win, first, 'newtab');
   await captureLogo(page);
   await idleCPU(win, page);
@@ -124,8 +126,10 @@ async function run() {
   console.log('PASS typing k, URL submission with Enter, HTTP page title');
   await click(chrome, '[data-action=back]');
   await wait('back', () => ready(page));
+  await wait('forward available after back', async () => !(await forwardDisabled()));
   await click(chrome, '[data-action=forward]');
   await wait('forward', loaded);
+  await wait('forward disabled at history end', forwardDisabled);
   const before = hits;
   await click(chrome, '[data-action=reload]');
   await wait('reload', () => hits > before && loaded());
