@@ -20,6 +20,10 @@ The window has a horizontal tab strip and a navigation toolbar above the page. T
 
 `vitro://newtab` centers a search pill inside a small animated canvas. Reduced motion keeps the shape still. The toolbar and new tab use the same desktop routing function: web addresses default to HTTPS, explicit bangs such as `!gh electron` use the shared router, and other text goes to your selected search engine (Google by default). The shared module retains the custom bang store.
 
+New desktop profiles open `vitro://welcome` for theme, search engine, and optional link import. Choose **Skip setup** to start browsing. Existing sessions open normally. To revisit the wizard, use **Menu → Settings → Revisit setup and import links**. Tab opening and closing transitions respect reduced motion.
+
+To import, locate the source profile directory from Chrome or Helium’s version page, Opera’s about page, or Firefox’s `about:profiles` (Root Directory). Close that browser, select bookmarks and/or history, and choose the folder for **one profile**, not its parent. Vitro previews up to 5,000 entries per category, excludes non-web and embedded-credential URLs, and deduplicates by URL within each category. **Import selected links** saves flat lists of titles and addresses in the local profile’s `imported.json`. No passwords, cookies, folder hierarchy, or visit times are imported. **Settings → Imported links** lets you search, open, or clear saved links.
+
 Open **Menu → Settings** or enter `vitro://settings` to choose System (default), Light, or Dark and pick Google, DuckDuckGo, or Wikipedia. Both choices are saved in the desktop profile. The tab strip and toolbar use an opaque page background when available, then a matching theme-color meta tag, then the selected theme. Menus and internal pages use the selected theme.
 
 Find text with Ctrl/Cmd+F, view downloads with Ctrl/Cmd+J, and zoom with Ctrl/Cmd plus +, − or 0. Completed downloads can be shown in their folder. Tab URLs and selection are saved locally to `tabs.json` in the Electron user data directory. This restores addresses, not form data or full navigation histories. Ghostery’s network filter engine applies the bundled third-party domain rules locally; this is not a complete EasyList subscription.
@@ -59,11 +63,14 @@ npm run smoke   # Linux: needs Electron, Xvfb, xvfb-run, xauth, Openbox and xpro
 npm --prefix desktop run test:frame  # Windows or macOS (screen access needed for traffic lights)
 ```
 
-The smoke command starts Electron with a temporary profile, serves a local test page and intercepts the outgoing Google navigation before network access, redirecting it to a local search fixture. It checks page bounds and title, keyboard and pointer input, tab switching and canvas activity. It reports elapsed time from spawning Electron through the first visible new-tab capture, excluding Xvfb startup.
+The smoke command starts Electron with a temporary profile, serves a local test page and intercepts the outgoing Google navigation before network access, redirecting it to a local search fixture. It checks page bounds and title, keyboard and pointer input, tab switching and canvas activity. It reports time from spawning Electron through automated setup and the first new-tab capture, excluding Xvfb startup. This includes setup interaction and is not a standalone launch benchmark.
 
 ### Screenshots from the running app
 
-The desktop images below come from a Linux smoke run.
+The desktop images below come from Linux Electron smoke runs.
+
+- [Welcome](docs/screenshots/welcome.png) — first-run appearance picker.
+- [Import](docs/screenshots/import.png) — bookmark and history preview using a synthetic Helium profile.
 
 - [Logo](docs/screenshots/logo.png) — direct page capture of the full droplet and Vitro wordmark.
 - [New tab](docs/screenshots/newtab.png) — toolbar and initial new tab with the search field and canvas.

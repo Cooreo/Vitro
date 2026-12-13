@@ -2,11 +2,10 @@
 
 These are planned tasks, not shipped capabilities.
 
-## First run and interaction
+## First run and interaction — follow-up
 
-- Optional onboarding with a theme picker, search engine choice, and a way to skip or revisit setup.
-- Import from Helium, Chrome, Firefox, and Opera. Start with bookmarks and history; show what is available per profile, request consent, preview duplicates and report skipped items.
-- Smoother tab opening in the top strip, respecting reduced motion and keeping the active tab in view.
+- Test desktop import against more real browser versions and profile layouts on Windows, macOS, and Linux.
+- Consider Android-specific onboarding and bookmark export support.
 
 ## Runtime and reliability
 
