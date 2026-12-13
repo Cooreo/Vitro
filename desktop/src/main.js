@@ -107,6 +107,20 @@ function shortcuts(wc) {
   });
 }
 
+// Native views are opaque before Chromium has parsed any CSS. Keep these
+// backing colors in sync with --paper and --surface in the internal pages.
+function paper() { return nativeTheme.shouldUseDarkColors ? '#13191f' : '#f5f7f8'; }
+function surface() { return nativeTheme.shouldUseDarkColors ? '#1d252e' : '#ffffff'; }
+function paintBacking(tab, url) {
+  tab.view.setBackgroundColor(url === HOME || url === WELCOME ? paper() : surface());
+}
+function updateBacking() {
+  if (win.isDestroyed()) return;
+  win.setBackgroundColor(paper());
+  menu?.setBackgroundColor(surface());
+  for (const tab of tabs) paintBacking(tab, tab.wc.getURL() || tab.initial);
+}
+
 function showMenu(mode = 'menu') {
   if (menu) {
     if (panel === 'find') active.wc.stopFindInPage('clearSelection');
@@ -117,6 +131,8 @@ function showMenu(mode = 'menu') {
   }
   panel = mode;
   const view = new WebContentsView({ webPreferences: preferences });
+  view.setBackgroundColor(surface());
+  view.setBorderRadius(16);
   menu = view;
   win.contentView.addChildView(view);
   layout();
@@ -192,17 +208,19 @@ function navigate(url) {
     (![HOME, SETTINGS, WELCOME].includes(url) && !/^https?:\/\//i.test(url))
   )
     return;
+  if (url === HOME) paintBacking(active, url);
   active.wc.loadURL(url).catch((error) => {
     if (error.code !== 'ERR_ABORTED') console.error(error.message);
   });
-  active.wc.focus();
+  if (!active.pendingHome) active.wc.focus();
 }
 
 function select(tab) {
   if (!tab) return;
   active = tab;
-  for (const item of tabs) item.view.setVisible(item === tab);
-  tab.wc.focus();
+  for (const item of tabs) item.view.setVisible(item === tab && !item.pendingHome);
+  if (tab.pendingHome) win.webContents.focus();
+  else tab.wc.focus();
   updateMotion();
   publish();
 }
@@ -225,7 +243,17 @@ function open(url, index = tabs.length) {
     webPreferences: { sandbox: true, preload: path.join(__dirname, 'page.js') },
   });
   const wc = view.webContents;
-  const tab = { view, wc, initial: url };
+  const tab = { view, wc, initial: url, pendingHome: url === HOME };
+  view.setVisible(false);
+  paintBacking(tab, url);
+  // Keep the themed backing visible instead of the empty about:blank document.
+  if (tab.pendingHome) wc.once('did-stop-loading', () => {
+    tab.pendingHome = false;
+    if (tab !== active || closing) return;
+    view.setVisible(true);
+    if (!tab.editingAddress && !menu) wc.focus();
+    updateMotion();
+  });
   wc.on('found-in-page', (_, result) => {
     if (menu && panel === 'find' && tab === active && result.finalUpdate) {
       menu.webContents.send('matches', `${result.activeMatchOrdinal}/${result.matches}`);
@@ -241,7 +269,8 @@ function open(url, index = tabs.length) {
     tab.favicon = icons.find((icon) => /^https?:/i.test(icon));
     publish();
   });
-  wc.on('did-navigate', () => {
+  wc.on('did-navigate', (_, url) => {
+    paintBacking(tab, url);
     delete tab.preview;
     tab.favicon = null;
     tab.color = null;
@@ -340,6 +369,7 @@ function command(action, value) {
       wc.stop();
       break;
     case 'address':
+      if (active.pendingHome) active.editingAddress = true;
       win.webContents.focus();
       win.webContents.send('address');
       break;
@@ -473,6 +503,7 @@ app.whenReady().then(async () => {
     height: Math.min(height, 840),
     minWidth: 480,
     minHeight: 300,
+    backgroundColor: paper(),
     frame: false,
     show: false,
     title: 'Vitro',
@@ -482,6 +513,7 @@ app.whenReady().then(async () => {
     }),
     webPreferences: preferences,
   });
+  nativeTheme.on('updated', updateBacking);
   shortcuts(win.webContents);
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -515,5 +547,5 @@ app.whenReady().then(async () => {
     win.on(event, updateMotion);
   win.show();
   win.focus();
-  active.wc.focus();
+  if (!active.pendingHome) active.wc.focus();
 });

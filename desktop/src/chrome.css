@@ -1,5 +1,6 @@
 :root {
   color-scheme: light dark;
+  --paper: light-dark(#f5f7f8, #13191f);
   --strip: light-dark(#e8edf1, #12181e);
   --surface: light-dark(#fff, #1d252e);
   --field: light-dark(#f1f4f6, #303b47);
@@ -337,3 +338,5 @@ span:has(img[src]) svg {
 #library button[hidden] {
   display: none;
 }
+
+:root:has(body > header) { background: var(--paper); }
