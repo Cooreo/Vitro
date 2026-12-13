@@ -1,7 +1,6 @@
 package com.vitro.shell
 
 import android.annotation.SuppressLint
-import android.graphics.Color
 import android.os.Bundle
 import android.view.*
 import android.view.inputmethod.EditorInfo
@@ -24,7 +23,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var address: EditText
     private lateinit var content: FrameLayout
     private lateinit var count: Button
-    private lateinit var reload: Button
+    private val engines = arrayOf("DuckDuckGo", "Google", "Wikipedia")
+    private val prefs by lazy { getSharedPreferences("browser", MODE_PRIVATE) }
+    private val engine get() = prefs.getString("engine", null)?.takeIf { it in engines } ?: engines.first()
     private val updates by lazy { Updates(this) }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -38,38 +39,52 @@ class MainActivity : AppCompatActivity() {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.WHITE) }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundResource(R.color.surface) }
         fun button(label: String, title: String, action: () -> Unit) = Button(this).apply {
+            setTextColor(getColor(R.color.ink))
             text = label; contentDescription = title; textSize = 19f
-            setPadding(0, 0, 0, 0); setBackgroundColor(Color.WHITE)
+            setPadding(0, 0, 0, 0); setBackgroundResource(R.color.surface)
             setOnClickListener { action() }
             row.addView(this, dp(42), dp(52))
         }
         button("‹", "Back") { back() }
+        val pill = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.address)
+            setPadding(dp(12), 0, 0, 0)
+        }
         address = EditText(this).apply {
+            background = null
+            setPadding(0, 0, 0, 0)
+            setTextColor(getColor(R.color.ink))
+            setHintTextColor(getColor(R.color.muted))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.arrow, 0, 0, 0)
+            compoundDrawablePadding = dp(8)
             hint = "Search or type a URL"; textSize = 14f; setSingleLine(); setSelectAllOnFocus(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setOnEditorActionListener { _, action, event ->
-                if (action != EditorInfo.IME_ACTION_GO && event?.keyCode != KeyEvent.KEYCODE_ENTER) false
-                else {
-                    val raw = text.toString().trim()
-                    if (raw.isNotEmpty()) {
-                        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
-                        if (raw == "vitro://newtab") open()
-                        else home.evaluateJavascript("newTab.submit(${JSONObject.quote(raw)})", null)
-                    }
+                if (action == EditorInfo.IME_ACTION_GO ||
+                    (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
+                    submitAddress()
                     true
-                }
+                } else false
             }
         }
-        row.addView(address, LinearLayout.LayoutParams(0, dp(48), 1f))
-        reload = button("↻", "Reload or stop") { if (page.progress < 100) page.stopLoading() else page.reload() }
+        pill.addView(address, LinearLayout.LayoutParams(0, dp(42), 1f))
+        pill.addView(ImageButton(this).apply {
+            contentDescription = "Search"
+            background = null
+            setImageResource(R.drawable.search)
+            setOnClickListener { submitAddress() }
+        }, dp(42), dp(42))
+        row.addView(pill, LinearLayout.LayoutParams(0, dp(42), 1f))
         count = button("1", "Tabs") { tabList() }
         val more = button("⋮", "Menu") { }
         more.setOnClickListener {
             val popup = PopupMenu(this, more)
-            listOf("New tab", "Close tab", "Forward", "Check for updates").forEachIndexed { i, name ->
+            val loading = page.progress < 100
+            listOf("New tab", "Close tab", "Forward", if (loading) "Stop" else "Reload", "Search engine").forEachIndexed { i, name ->
                 popup.menu.add(0, i, i, name)
             }
             popup.menu.findItem(2).isEnabled = page.canGoForward()
@@ -78,7 +93,8 @@ class MainActivity : AppCompatActivity() {
                     0 -> open()
                     1 -> closeTab()
                     2 -> page.goForward()
-                    3 -> updates.check(true)
+                    3 -> if (loading) page.stopLoading() else page.reload()
+                    4 -> chooseEngine()
                 }
                 true
             }
@@ -94,6 +110,27 @@ class MainActivity : AppCompatActivity() {
         open()
     }
 
+    private fun submitAddress() {
+        val raw = address.text.toString().trim()
+        if (raw.isEmpty()) { address.requestFocus(); return }
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(address.windowToken, 0)
+        if (raw == "vitro://newtab") open()
+        else home.evaluateJavascript("newTab.submit(${JSONObject.quote(raw)})", null)
+    }
+
+    private fun chooseEngine() {
+        AlertDialog.Builder(this).setTitle("Search engine")
+            .setSingleChoiceItems(engines, engines.indexOf(engine)) { dialog, index ->
+                prefs.edit().putString("engine", engines[index]).apply()
+                syncEngine(home)
+                dialog.dismiss()
+            }.show()
+    }
+
+    private fun syncEngine(view: WebView) {
+        view.evaluateJavascript("newTab.setEngine(${JSONObject.quote(engine)})", null)
+    }
+
     // Trusted local router only. No JS interface or local file access on web pages.
     @SuppressLint("SetJavaScriptEnabled")
     private fun makeHome() = WebView(this).apply {
@@ -103,6 +140,7 @@ class MainActivity : AppCompatActivity() {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()
         webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) = syncEngine(view)
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 loader.shouldInterceptRequest(request.url)?.let { return it }
                 return WebResourceResponse("text/plain", "UTF-8", null)
@@ -173,7 +211,6 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         if (!address.hasFocus()) address.setText(if (page === home) "" else page.url.orEmpty())
         count.text = tabs.size.toString()
-        reload.text = if (page.progress < 100) "×" else "↻"
     }
     private fun open() {
         if (!tabs.contains(home)) tabs.add(home)

@@ -98,3 +98,13 @@ test('desktop sends only explicit known bangs through the router', () => {
   }
   assert.equal(core.browserTarget('   '), null);
 });
+
+test('engine selection only changes text searches', () => {
+  assert.equal(core.browserTarget('a b', undefined, 'DuckDuckGo'), 'https://duckduckgo.com/?q=a%20b');
+  assert.equal(core.browserTarget('a b', undefined, 'Wikipedia'), 'https://en.wikipedia.org/wiki/Special:Search?search=a%20b');
+  for (const key of Object.keys(core.SEARCH_ENGINES)) {
+    assert.equal(core.browserTarget('!gh', undefined, key), 'https://github.com/');
+    assert.equal(core.browserTarget('example.org', undefined, key), 'https://example.org/');
+  }
+  assert.equal(core.browserTarget('a', undefined, 'constructor'), 'https://www.google.com/search?q=a');
+});
