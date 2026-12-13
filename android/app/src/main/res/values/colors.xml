@@ -1,0 +1,7 @@
+<resources>
+    <color name="surface">#FFFFFF</color>
+    <color name="field">#F1F4F6</color>
+    <color name="ink">#23303B</color>
+    <color name="muted">#61707E</color>
+    <color name="accent">#4FB8E8</color>
+</resources>

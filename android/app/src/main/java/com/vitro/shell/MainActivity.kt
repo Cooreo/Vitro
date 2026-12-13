@@ -1,386 +1,226 @@
 package com.vitro.shell
 
 import android.annotation.SuppressLint
-import android.graphics.Color
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.GestureDetector
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.view.*
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.*
+import android.widget.*
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 
-/* ------------------------------------------------------------------ */
-/* Shared network-shield patterns (mirror of shared/js/vitro-core.js) */
-/* ------------------------------------------------------------------ */
-private val AD_BLOCK_LIST = listOf(
-    "doubleclick.net", "googlesyndication.com", "google-analytics.com", "googletagmanager.com",
-    "gtag.js", "adnxs.com", "moatads.com", "outbrain.com", "taboola.com",
-    "criteo.com", "criteo.net", "rubiconproject.com", "openx.net", "pubmatic.com",
-    "smartadserver.com", "mediamath.com", "facebook.com/tr", "ads-twitter.com",
-    "twitter.com/widgets", "clarity.ms", "hotjar.com", "mixpanel.com", "amplitude.com",
-    "segment.com", "fullstory.com", "mouseflow.com", "chartbeat.com", "logrocket.io",
-    "sentry.io", "newrelic.com", "nr-data.net", "intercom.io", "drift.com",
-    "flip.com", "ads.youtube.com", "ads.reddit.com", "adservice.google.com",
-    "advertising"
-)
-
-private fun isBlocked(url: String): Boolean {
-    return try {
-        val host = Uri.parse(url).host ?: return false
-        AD_BLOCK_LIST.any { p ->
-            host == p || host.endsWith(".$p") || host.contains(p)
-        }
-    } catch (e: Exception) {
-        false
-    }
-}
-
-/* ------------------------------------------------------------------ */
-/* Vitro — Android WebView shell (Android 10 / API 29+)                */
-/* ------------------------------------------------------------------ */
 class MainActivity : AppCompatActivity() {
-
-    private lateinit var launcherWebView: WebView
-    private lateinit var pageWebView: WebView
-    private lateinit var overlay: View
-    private lateinit var pill: LinearLayout
-    private lateinit var pillTitle: TextView
-    private lateinit var stackView: LinearLayout
-    private lateinit var tabList: LinearLayout
-    private lateinit var btnPrev: Button
-    private lateinit var btnNext: Button
-
-    private var shellShown = false
-    private var expectingShell = false
-    private var currentUrl: String? = null
-    private var currentTitle: String? = null
-    private var tabSeq = 0L
-    private var currentTabId = -1L
-
-    private val tabs = mutableListOf<MobileTab>()
-    private val handler = Handler(Looper.getMainLooper())
-    private val pendingFailsafe = Runnable {
-        if (expectingShell) {
-            expectingShell = false
-            showShell()
-        }
-    }
-
-    inner class MobileTab(val id: Long, var url: String?, var title: String?)
-
-    private val gestureDetector by lazy {
-        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (Math.abs(velocityX) > Math.abs(velocityY)) {
-                    // horizontal swipes on the pill switch tabs
-                    if (velocityX > 0) prevTab() else nextTab()
-                    return true
-                }
-                // swipe up reveals the glass tab stack, swipe down dismisses it
-                if (velocityY < -180) { showStack(); return true }
-                if (velocityY > 180) { hideStack(); return true }
-                return false
-            }
-
-            override fun onSingleTapConfirmed(e: MotionEvent?) {
-                showStack()
-            }
-        })
-    }
+    private val tabs = mutableListOf<WebView>()
+    private lateinit var page: WebView
+    private lateinit var home: WebView
+    private lateinit var address: EditText
+    private lateinit var content: FrameLayout
+    private lateinit var count: Button
+    private val engines = arrayOf("DuckDuckGo", "Google", "Wikipedia")
+    private val prefs by lazy { getSharedPreferences("browser", MODE_PRIVATE) }
+    private val engine get() = prefs.getString("engine", null)?.takeIf { it in engines } ?: engines.first()
+    private val updates by lazy { Updates(this) }
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        installWallpaperPeek()
-        setContentView(R.layout.activity_main)
-        applyEdgeToEdge()
-
-        launcherWebView = findViewById(R.id.launcherWebView)
-        pageWebView = findViewById(R.id.pageWebView)
-        overlay = findViewById(R.id.overlay)
-        pill = findViewById(R.id.pill)
-        pillTitle = findViewById(R.id.pillTitle)
-        stackView = findViewById(R.id.tabStack)
-        tabList = findViewById(R.id.tabList)
-        btnPrev = findViewById(R.id.btnPrev)
-        btnNext = findViewById(R.id.btnNext)
-
-        configureWebView(launcherWebView, allowScript = true)
-        configureWebView(pageWebView, allowScript = false)
-
-        launcherWebView.loadUrl("file:///android_asset/web/newtab.html?platform=mobile")
-
-        btnPrev.setOnClickListener { prevTab() }
-        btnNext.setOnClickListener { nextTab() }
-        pill.setOnTouchListener { _, event -> gestureDetector.onTouchEvent(event); true }
-        stackView.setOnClickListener { }
-    }
-
-    override fun onBackPressed() {
-        if (stackView.visibility == View.VISIBLE) { hideStack(); return }
-        if (shellShown) { resetToLauncher(); return }
-        super.onBackPressed()
-    }
-
-    /* ---------------- setup ---------------- */
-
-    private fun installWallpaperPeek() {
-        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-    }
-
-    private fun applyEdgeToEdge() {
-        if (Build.VERSION.SDK_INT >= 35) {
-            window.enableEdgeToEdge()
-        } else {
-            window.decorFitsSystemWindows = false
+        enableEdgeToEdge()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
         }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundResource(R.color.surface) }
+        fun button(label: String, title: String, action: () -> Unit) = Button(this).apply {
+            setTextColor(getColor(R.color.ink))
+            text = label; contentDescription = title; textSize = 19f
+            setPadding(0, 0, 0, 0); setBackgroundResource(R.color.surface)
+            setOnClickListener { action() }
+            row.addView(this, dp(42), dp(52))
+        }
+        button("‹", "Back") { back() }
+        val pill = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.address)
+            setPadding(dp(12), 0, 0, 0)
+        }
+        address = EditText(this).apply {
+            background = null
+            setPadding(0, 0, 0, 0)
+            setTextColor(getColor(R.color.ink))
+            setHintTextColor(getColor(R.color.muted))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.arrow, 0, 0, 0)
+            compoundDrawablePadding = dp(8)
+            hint = "Search or URL"; textSize = 14f; setSingleLine(); setSelectAllOnFocus(true)
+            imeOptions = EditorInfo.IME_ACTION_GO
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setOnEditorActionListener { _, action, event ->
+                if (action == EditorInfo.IME_ACTION_GO ||
+                    (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
+                    submitAddress()
+                    true
+                } else false
+            }
+        }
+        pill.addView(address, LinearLayout.LayoutParams(0, dp(42), 1f))
+        pill.addView(ImageButton(this).apply {
+            contentDescription = "Search"
+            background = null
+            setImageResource(R.drawable.search)
+            setOnClickListener { submitAddress() }
+        }, dp(42), dp(42))
+        row.addView(pill, LinearLayout.LayoutParams(0, dp(42), 1f))
+        count = button("1", "Tabs") { tabList() }
+        val more = button("⋮", "Menu") { }
+        more.setOnClickListener {
+            val popup = PopupMenu(this, more)
+            val loading = page.progress < 100
+            listOf("New tab", "Close tab", "Forward", if (loading) "Stop" else "Reload", "Search engine").forEachIndexed { i, name ->
+                popup.menu.add(0, i, i, name)
+            }
+            popup.menu.findItem(2).isEnabled = page.canGoForward()
+            popup.setOnMenuItemClickListener {
+                when (it.itemId) {
+                    0 -> open()
+                    1 -> closeTab()
+                    2 -> page.goForward()
+                    3 -> if (loading) page.stopLoading() else page.reload()
+                    4 -> chooseEngine()
+                }
+                true
+            }
+            popup.show()
+        }
+        content = FrameLayout(this)
+        root.addView(row); root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = back()
+        })
+        home = makeHome()
+        open()
+    }
+
+    private fun submitAddress() {
+        val raw = address.text.toString().trim()
+        if (raw.isEmpty()) { address.requestFocus(); return }
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(address.windowToken, 0)
+        if (raw == "vitro://newtab") open()
+        else home.evaluateJavascript("newTab.submit(${JSONObject.quote(raw)})", null)
+    }
+
+    private fun chooseEngine() {
+        AlertDialog.Builder(this).setTitle("Search engine")
+            .setSingleChoiceItems(engines, engines.indexOf(engine)) { dialog, index ->
+                prefs.edit().putString("engine", engines[index]).apply()
+                syncEngine(home)
+                dialog.dismiss()
+            }.show()
+    }
+
+    private fun syncEngine(view: WebView) {
+        view.evaluateJavascript("newTab.setEngine(${JSONObject.quote(engine)})", null)
+    }
+
+    // Trusted local router only. No JS interface or local file access on web pages.
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun makeHome() = WebView(this).apply {
+        settings.javaScriptEnabled = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context)).build()
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) = syncEngine(view)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                loader.shouldInterceptRequest(request.url)?.let { return it }
+                return WebResourceResponse("text/plain", "UTF-8", null)
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame && request.url.scheme in setOf("http", "https")) {
+                    val url = request.url.toString()
+                    view.post { navigate(url) }
+                }
+                return true
+            }
+        }
+        loadUrl("https://appassets.androidplatform.net/assets/newtab.html")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun configureWebView(webView: WebView, allowScript: Boolean) {
-        val s = webView.settings
-        s.javaScriptEnabled = allowScript
-        s.domStorageEnabled = true
-        s.mediaPlaybackRequiresUserGesture = false
-        s.setSupportZoom(true)
-        s.builtInZoomControls = false
-        s.useWideViewPort = true
-        s.loadsImagesAutomatically = true
-        s.allowsInlineMediaPlayback = true
-
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        webView.isFocusableInTouchMode = true
-        webView.setBackgroundColor(Color.TRANSPARENT)
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView?, url: String?): WebResourceResponse? {
-                if (url == null) return null
-                return if (isBlocked(url)) {
-                    WebResourceResponse("text/html", "utf-8", ByteArray(0))
-                } else {
-                    null
+    private fun navigate(url: String) {
+        if (isDestroyed || isFinishing) return
+        if (page === home) {
+            val web = WebView(this)
+            web.settings.apply {
+                javaScriptEnabled = true; domStorageEnabled = true
+                allowFileAccess = false; allowContentAccess = false
+                builtInZoomControls = true; displayZoomControls = false
+            }
+            web.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                    request.url.scheme !in setOf("http", "https")
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    if (view === page) refresh()
                 }
             }
-
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                return false // all navigation stays in the in-app WebView
+            web.webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView, newProgress: Int) { if (view === page) refresh() }
             }
-
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                if (view === pageWebView && url != null) onPageLoaded(url)
-            }
+            tabs[tabs.indexOf(home)] = web
+            select(web)
         }
-
-        if (allowScript) {
-            webView.addJavascriptInterface(VitroBridge(), "VitroAndroid")
-        }
+        page.requestFocus()
+        address.setText(url)
+        page.loadUrl(url)
     }
 
-    /* ---------------- stages ---------------- */
-
-    private fun resetToLauncher() {
-        handler.removeCallbacksAndMessages(null)
-        shellShown = false
-        expectingShell = false
-        currentUrl = null
-        currentTitle = null
-        pageWebView.visibility = View.GONE
-        pageWebView.alpha = 0f
-        launcherWebView.visibility = View.VISIBLE
-        launcherWebView.alpha = 1f
-        overlay.visibility = View.GONE
-        hideStack()
-        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        launcherWebView.evaluateJavascript(
-            "window.Vitro && window.Vitro.setStage && window.Vitro.setStage('launcher')", null
-        )
-    }
-
-    private fun showShell() {
-        if (shellShown) return
-        shellShown = true
-        handler.removeCallbacks(pendingFailsafe)
-        expectingShell = false
-        launcherWebView.visibility = View.GONE
-        launcherWebView.alpha = 0f
-        pageWebView.visibility = View.VISIBLE
-        pageWebView.alpha = 1f
-        window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        overlay.visibility = View.VISIBLE
-        pillTitle.text = currentTitle ?: "Vitro"
-        populateStack()
-        launcherWebView.evaluateJavascript(
-            "window.Vitro && window.Vitro.setStage && window.Vitro.setStage('shell')", null
-        )
-    }
-
-    private fun showLoading(url: String) {
-        expectingShell = true
-        handler.removeCallbacks(pendingFailsafe)
-        handler.postDelayed(pendingFailsafe, 2500)
-        newTab(url)
-        pillTitle.text = "Loading…"
-        pageWebView.alpha = 0f
-        pageWebView.visibility = View.GONE
-        pageWebView.loadUrl(url)
-    }
-
-    private fun showStack() {
-        populateStack()
-        stackView.visibility = View.VISIBLE
-    }
-
-    private fun hideStack() {
-        stackView.visibility = View.GONE
-    }
-
-    /* ---------------- tabs ---------------- */
-
-    private fun newTab(url: String) {
-        tabSeq += 1
-        val tab = MobileTab(tabSeq, url, null)
-        tabs.add(tab)
-        currentTabId = tab.id
-        currentUrl = url
-    }
-
-    private fun nextTab() = stepTab(1)
-    private fun prevTab() = stepTab(-1)
-
-    private fun stepTab(delta: Int) {
-        if (tabs.isEmpty()) return
-        val idx = tabs.indexOfFirst { it.id == currentTabId }.let { if (it < 0) 0 else it }
-        val target = tabs[(idx + delta + tabs.size) % tabs.size]
-        selectTab(target.id)
-    }
-
-    private fun selectTab(id: Long) {
-        val tab = tabs.firstOrNull { it.id == id } ?: return
-        currentTabId = id
-        val sameTab = tab.id == currentTabId && currentUrl == tab.url && shellShown
-        // set visible chrome to match
-        showShell()
-        pillTitle.text = tab.title ?: "Vitro"
-        if (!sameTab && tab.url != currentUrl) {
-            currentUrl = tab.url
-            pageWebView.loadUrl(tab.url ?: return)
-        }
-        populateStack()
-        hideStack()
-    }
-
-    private fun onPageLoaded(url: String) {
-        currentUrl = url
-        val tab = tabs.firstOrNull { it.id == currentTabId }
-        if (tab != null) tab.url = url
-        pageWebView.evaluateJavascript("document.title") { value ->
-            runOnUiThread {
-                val clean = value?.removeSurrounding("\"")?.trim().orEmpty()
-                if (clean.isNotBlank()) {
-                    val t = tabs.firstOrNull { it.id == currentTabId }
-                    t?.title = clean.take(80)
-                    currentTitle = clean.take(60)
-                    pillTitle.text = clean.take(28)
-                    populateStack()
-                } else {
-                    pillTitle.text = currentUrl?.let { "Now" } ?: "Vitro"
-                }
-            }
-        }
-        if (expectingShell) {
-            expectingShell = false
-            showShell()
+    private fun back() {
+        when {
+            address.hasFocus() -> { page.requestFocus(); refresh() }
+            page.canGoBack() -> page.goBack()
+            page !== home -> closeTab()
+            tabs.size > 1 -> closeTab()
+            else -> finish()
         }
     }
-
-    private fun populateStack() {
-        tabList.removeAllViews()
-        tabs.forEach { tab ->
-            val row = LinearLayout(this)
-            row.orientation = LinearLayout.HORIZONTAL
-            row.gravity = android.view.Gravity.CENTER_VERTICAL
-            row.background = ContextCompat.getDrawable(this, R.drawable.glass_item)
-            row.setPadding(dp(14), dp(12), dp(14), dp(12))
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.setMargins(0, dp(5), 0, 0)
-            row.layoutParams = lp
-            row.setOnClickListener { selectTab(tab.id) }
-
-            // active dot
-            val dot = TextView(this)
-            dot.text = "●"
-            dot.textSize = if (tab.id == currentTabId) 13f else 10f
-            dot.setTextColor(if (tab.id == currentTabId) Color.parseColor("#B7A9FF") else Color.parseColor("#6E6E92"))
-            dot.layoutParams = LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT)
-            row.addView(dot)
-
-            val meta = LinearLayout(this)
-            meta.orientation = LinearLayout.VERTICAL
-            meta.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                weight = 1f
-                setMargins(dp(8), 0, 0, 0)
-            }
-
-            val title = TextView(this)
-            title.text = tab.title ?: "Untitled tab"
-            title.textSize = 13f
-            title.setTextColor(Color.parseColor("#F4F6FF"))
-            title.maxLines = 1
-            title.ellipsize = android.text.TextUtils.TruncateAt.END
-            meta.addView(title)
-
-            val url = TextView(this)
-            url.text = tab.url ?: ""
-            url.textSize = 11f
-            url.setTextColor(Color.parseColor("#8F8FA8"))
-            url.maxLines = 1
-            url.ellipsize = android.text.TextUtils.TruncateAt.END
-            meta.addView(url)
-
-            row.addView(meta)
-
-            tabList.addView(row)
-        }
+    private fun tabList() {
+        val names = tabs.map { it.title ?: it.url ?: "New tab" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Tabs").setItems(names) { _, index -> select(tabs[index]) }
+            .setPositiveButton("New tab") { _, _ -> open() }
+            .setNegativeButton("Close current") { _, _ -> closeTab() }.show()
     }
-
-    /* ---------------- bottom pill gestures & buttons ---------------- */
-
-    /* ---------------- JS bridge ---------------- */
-
-    inner class VitroBridge {
-
-        @JavascriptInterface
-        fun submit(url: String?): String {
-            val clean = url?.trim() ?: return ""
-            if (clean.isEmpty()) return clean
-            if (clean.startsWith("vitro://")) return clean // handled by JS
-            if (!clean.startsWith("http://") && !clean.startsWith("https://")) return ""
-            if (isBlocked(clean)) return ""
-            showLoading(clean)
-            return clean
-        }
-
-        @JavascriptInterface
-        fun setStage(stage: String?) {
-            if (stage != "shell") return
-            // JS cannot tell native what to do — shell is driven natively
-        }
+    private fun closeTab() {
+        val index = tabs.indexOf(page)
+        tabs.remove(page); content.removeAllViews()
+        if (page !== home) page.destroy()
+        if (tabs.isEmpty()) open() else select(tabs[minOf(index, tabs.lastIndex)])
     }
-
-    private fun dp(n: Int): Int =
-        (n * resources.displayMetrics.density).toInt()
+    private fun select(tab: WebView) {
+        content.removeAllViews(); page = tab; content.addView(page); page.requestFocus(); refresh()
+    }
+    private fun refresh() {
+        if (!address.hasFocus()) address.setText(if (page === home) "" else page.url.orEmpty())
+        count.text = tabs.size.toString()
+    }
+    private fun open() {
+        if (!tabs.contains(home)) tabs.add(home)
+        select(home)
+        home.evaluateJavascript("document.querySelector('input')?.form.reset()", null)
+    }
+    override fun onResume() {
+        super.onResume(); updates.resume()
+    }
+    override fun onDestroy() {
+        updates.stop(); content.removeAllViews(); (tabs + home).distinct().forEach { it.destroy() }; super.onDestroy()
+    }
 }

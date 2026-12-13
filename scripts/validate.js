@@ -50,7 +50,19 @@ for (const f of ['package.json', 'desktop/package.json']) {
 
 for (const jsf of [
   'shared/js/vitro-core.js',
-  'shared/js/newtab.js',
+  'desktop/src/chrome.js',
+  'desktop/src/menu.js',
+  'desktop/src/settings.js',
+  'desktop/src/welcome.js',
+  'desktop/src/importer.js',
+  'desktop/src/downloads.js',
+  'desktop/src/profile.js',
+  'desktop/src/shield.js',
+  'android/app/src/main/assets/mobile.js',
+  'desktop/src/page.js',
+  'desktop/src/newtab.js',
+  'desktop/test/launch.js',
+  'desktop/test/smoke.js',
   'desktop/src/main.js',
   'desktop/src/preload.js',
   'desktop/scripts/sync-shared.js',
@@ -62,9 +74,16 @@ for (const jsf of [
 
 for (const asset of [
   'shared/assets/vitro-droplet.svg',
-  'shared/css/liquid-glass.css',
-  'shared/web/newtab.html',
+  'desktop/src/chrome.css',
+  'desktop/src/chrome.html',
+  'desktop/src/menu.html',
+  'desktop/src/settings.html',
+  'desktop/src/welcome.html',
+  'desktop/src/welcome.css',
+  'desktop/src/newtab.css',
+  'desktop/src/newtab.html',
   'android/app/build.gradle',
+  'android/app/src/main/java/com/vitro/shell/Updates.kt',
   'android/settings.gradle',
   'android/build.gradle',
   'android/gradle.properties',
@@ -80,7 +99,7 @@ for (const asset of [
 
 // Kotlin: check for the gradle build scripts
 const kt = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/com/vitro/shell/MainActivity.kt'), 'utf8');
-for (const token of ['class MainActivity', 'shouldInterceptRequest', 'enableEdgeToEdge', 'FLAG_SHOW_WALLPAPER', 'onPageLoaded']) {
+for (const token of ['class MainActivity', 'shouldInterceptRequest', 'enableEdgeToEdge', 'onProgressChanged', 'updates.resume()']) {
   if (!kt.includes(token)) fail(`MainActivity.kt missing token: ${token}`);
 }
 ok('kotlin structure tokens present');

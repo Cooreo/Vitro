@@ -1,0 +1,106 @@
+name: Test builds
+on:
+  push:
+    branches: [arena/7f78ab61-vitro]
+    paths: ['android/**', 'desktop/src/**', 'desktop/package*.json', 'desktop/branding/**', 'shared/**']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Assemble test APK
+        working-directory: android
+        shell: bash
+        env:
+          STORE: ${{ secrets.VITRO_KEYSTORE_BASE64 }}
+          VITRO_KEYSTORE_PASSWORD: ${{ secrets.VITRO_KEYSTORE_PASSWORD }}
+          VITRO_KEY_ALIAS: ${{ secrets.VITRO_KEY_ALIAS }}
+          VITRO_KEY_ALIAS_PASSWORD: ${{ secrets.VITRO_KEY_ALIAS_PASSWORD }}
+        run: |
+          if [ -n "$STORE" ]; then
+            export VITRO_KEYSTORE="$RUNNER_TEMP/vitro.jks"
+            printf '%s' "$STORE" | base64 -d > "$VITRO_KEYSTORE"
+            echo '::notice::Configured Android signing key'
+          else
+            echo '::notice::Temporary preview certificate, not an upgrade channel'
+          fi
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -keystore ~/.android/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          gradle assembleRelease --console=plain
+          cp app/build/outputs/apk/release/Vitro-android.apk .
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Vitro-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vitro-Android
+          path: android/Vitro-android.apk
+          if-no-files-found: error
+          retention-days: 30
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix desktop
+      - working-directory: desktop
+        shell: bash
+        run: npm run dist -- --win --x64 --publish never
+      - name: Launch packaged browser
+        shell: pwsh
+        run: |
+          $app = Start-Process -PassThru desktop/release/win-unpacked/Vitro.exe
+          Start-Sleep 8
+          $app.Refresh()
+          if ($app.HasExited -or !$app.MainWindowHandle -or !$app.Responding) { throw 'No responsive Vitro window' }
+          Write-Output $app.MainWindowTitle
+          $app.CloseMainWindow()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vitro-Windows-x64
+          path: desktop/release/*Setup*.exe
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vitro-Portable-x64
+          path: desktop/release/*Portable*.exe
+          if-no-files-found: error
+          retention-days: 30
+  android-smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vitro-Android
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash android/smoke.sh || (adb logcat -d -b crash | tail -25; exit 1)
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-preview-screen
+          path: docs/screenshots/android-*.png
+          if-no-files-found: ignore

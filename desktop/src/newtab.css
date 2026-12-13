@@ -1,0 +1,127 @@
+:root {
+  background: var(--paper);
+  --paper: #f5f7f8;
+  --pill: #fff;
+  --ink: #1d3042;
+  --muted: #657684;
+  --accent: #4fb8e8;
+  --button-ink: #1d3042;
+  --shadow: #25536b24;
+  --sky: #74cbf5;
+  --ice: #c7edff;
+  --depth: #829cbd;
+  --peach: #ff9a60;
+  --sun: #ffce9e;
+  --glint: #ffffffed;
+  --rim: #ffffff94;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  color: var(--ink);
+  font: 16px system-ui;
+}
+main {
+  --blob-inset: 44px;
+  --logo-gap: clamp(28px, 50vh - 140px, 40px);
+  position: relative;
+  width: min(640px, 100vw - 112px);
+}
+h1 {
+  position: absolute;
+  bottom: calc(100% + var(--blob-inset) + var(--logo-gap));
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -1.2px;
+}
+@media (max-height: 340px) {
+  h1 {
+    display: none;
+  }
+}
+canvas {
+  position: absolute;
+  inset: calc(-1 * var(--blob-inset));
+  width: calc(100% + 2 * var(--blob-inset));
+  height: calc(100% + 2 * var(--blob-inset));
+  pointer-events: none;
+}
+form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-radius: 32px;
+  background: var(--pill);
+  height: 56px;
+  padding: 0 6px 0 21px;
+  box-shadow:
+    0 6px 16px var(--shadow),
+    0 1px 3px var(--shadow);
+}
+input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  outline: none;
+  font: inherit;
+  background: none;
+  color: inherit;
+}
+input::placeholder {
+  color: var(--muted);
+}
+button {
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  width: 44px;
+  height: 44px;
+  color: var(--button-ink);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+button:hover {
+  background: var(--ink);
+  color: var(--pill);
+}
+@media (max-width: 479px) {
+  main {
+    width: calc(100vw - 92px);
+  }
+  form {
+    padding-left: 12px;
+    gap: 6px;
+  }
+  input {
+    font-size: clamp(11px, 3.2vw, 15px);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #13191f;
+    --pill: #202b36;
+    --ink: #f3f6fa;
+    --muted: #bac9d6;
+    --shadow: #030d1c77;
+    --sky: #53bbed;
+    --ice: #7298b8;
+    --depth: #384f72;
+    --peach: #ff995e;
+    --sun: #efb182;
+    --glint: #fff9eecf;
+    --rim: #bdeaff8a;
+  }
+}

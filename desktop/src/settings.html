@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Settings</title>
+  <link rel="stylesheet" href="chrome.css" />
+  <main class="settings">
+    <h1>Settings</h1>
+    <fieldset>
+      <legend>Appearance</legend>
+      <label><input type="radio" name="theme" value="system" />System</label>
+      <label><input type="radio" name="theme" value="light" />Light</label>
+      <label><input type="radio" name="theme" value="dark" />Dark</label>
+    </fieldset>
+    <div class="options">
+      <label>Match tabs and toolbar to the page<input type="checkbox" name="tint" /></label>
+      <label>Animate tabs, refresh and color changes<input type="checkbox" name="motion" /></label>
+      <label>Animate the New Tab droplet<input type="checkbox" name="animateHome" /></label>
+    </div>
+    <label for="engine">Search engine</label>
+    <select id="engine" name="engine">
+      <option>Google</option>
+      <option>DuckDuckGo</option>
+      <option>Wikipedia</option>
+    </select>
+    <p>Used by the address bar and new tabs. Explicit bangs still take priority.</p>
+    <div class="options">
+      <label>Restore open tabs on startup<input type="checkbox" name="restore" /></label>
+    </div>
+    <output role="status"></output>
+    <a href="vitro://welcome/">Revisit setup and import links →</a>
+    <div id="library">
+      <h2>Imported links</h2>
+      <p id="counts"></p>
+      <input type="search" placeholder="Search imported links" aria-label="Search imported links" />
+      <select id="category" aria-label="Imported category">
+        <option value="bookmarks">Bookmarks</option>
+        <option value="history">History</option>
+      </select>
+      <ul></ul>
+      <button id="more">Show more</button>
+      <button id="clear" hidden>Clear imported links</button>
+    </div>
+  </main>
+  <script src="settings.js"></script>
+</html>

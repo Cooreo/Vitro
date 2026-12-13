@@ -23,3 +23,38 @@ jobs:
 
       - name: Shared-core tests
         run: npm test
+
+  desktop-smoke:
+    name: Electron smoke
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth openbox x11-utils libgtk-3-0 libnss3 libasound2
+      - run: npm ci --prefix desktop
+      - run: npm run sync-shared && node --test desktop/test/profile.test.js
+      - name: Clear checked-in captures before collecting fresh artifacts
+        run: rm -f docs/screenshots/*.png
+      - run: npm run smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: electron-captures
+          path: docs/screenshots/*.png
+          if-no-files-found: ignore
+
+  frame:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix desktop
+      - run: npm --prefix desktop run test:frame

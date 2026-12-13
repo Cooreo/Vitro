@@ -1,7 +1,7 @@
 {
   "name": "vitro",
   "version": "0.1.0",
-  "description": "Vitro \u2014 ultra-fast, zero-bloat web browser shell for Desktop & Android",
+  "description": "Vitro — ultra-fast, zero-bloat web browser shell for Desktop & Android",
   "private": true,
   "author": "Vitro",
   "license": "MIT",
@@ -11,6 +11,7 @@
     "sync-shared": "node desktop/scripts/sync-shared.js",
     "start": "npm --prefix desktop start",
     "dist": "npm --prefix desktop dist",
-    "release": "npm run check && npm test && npm run dist"
+    "release": "npm run check && npm test && npm run dist",
+    "smoke": "npm --prefix desktop run smoke"
   }
 }

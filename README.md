@@ -1,132 +1,83 @@
-# Vitro ◈
+# Vitro
 
-> An ultra-fast, zero-bloat web browser shell — Liquid Glass chrome, Helium-grade
-> speed, one `vitro://` identity across desktop (Windows / macOS / Linux) and
-> Android 10+ (API 29+).
+Vitro is a preview browser for Windows (Electron) and Android 10+ (system WebView). Test builds are not production releases. Avoid sensitive browsing on preview builds.
 
-Vitro strips away clunky browser chrome in favor of living, kinetic glass. You
-open the shell to a centered Liquid Glass launcher card over your wallpaper;
-type a query and the card collapses into a breathing organic droplet that warps
-its contours while the page pre-warms behind it; once it loads, the blob unfurls
-into a frameless, translucent window tinted to the active page.
+[Remaining work and onboarding plans](docs/roadmap.md)
 
-```
-shared/     → Liquid Glass design system, bang router, network shield, web UI
-desktop/    → Electron shell (Windows · macOS · Linux)
-android/    → Native Android shell (API 29+)
-.github/    → Validate · Auto-merge · Build & Release CI/CD
-```
+## Try a build
 
----
+Open a successful [Test builds run](https://github.com/Cooreo/Vitro/actions/workflows/preview.yml) while signed into GitHub. Download a ZIP under **Artifacts**, then extract it. Builds expire after 30 days.
 
-## Quick start
+- **Vitro-Portable-x64**: open the Windows executable without installing. Portable here refers to the executable, not a separate browsing profile.
+- **Vitro-Windows-x64**: run the branded NSIS setup wizard to install. Windows builds are not Authenticode-signed.
+- **Vitro-Android**: open `Vitro-android.apk` on an Android 10+ phone. The system may ask for permission to install from that source. A temporary preview certificate cannot replace an app signed with another key.
 
-### Desktop (Electron)
+## Desktop
 
-```bash
-cd desktop
-npm install
-npm start          # dev launch
-npm run dist       # package installers (NSIS + portable · DMG · AppImage + deb)
-```
+![Vitro new tab](docs/screenshots/newtab.png)
 
-The app is frameless and transparent by design: the glass launcher lives in one
-transparent BrowserWindow while the page renders in a sibling window hosting a
-pre-warmed `WebContentsView`. The browser auto-saves its window bounds to
-`window-state.json` in the user data directory and restores them on launch.
+The window has a horizontal tab strip and a navigation toolbar above the page. The main process owns tab order, selection and closed URLs. Each page has its own `WebContentsView`; the menu uses a separate, bounded view.
 
-### Android (API 29+)
+`vitro://newtab` centers a search pill inside a small animated canvas. Reduced motion keeps the shape still. The toolbar and new tab use the same desktop routing function: web addresses default to HTTPS, explicit bangs such as `!gh electron` use the shared router, and other text goes to your selected search engine (Google by default). The shared module retains the custom bang store.
 
-```bash
-cd android
-gradle assembleRelease          # → app/build/outputs/apk/release/Vitro-android.apk
-```
+New desktop profiles open `vitro://welcome` for theme, search engine, and optional link import. Choose **Skip setup** to start browsing. Existing sessions open normally. To revisit the wizard, use **Menu → Settings → Revisit setup and import links**. The bubble icon at the right of the toolbar opens the [menu](docs/screenshots/menu.png). Refresh gives a short pop on the icon itself. Tab and refresh animations respect reduced motion.
 
-Requires Gradle 8.x and Android SDK with API 35. On CI this is built by
-`.github/workflows/build-release.yml`.
+To import, locate the source profile directory from Chrome or Helium’s version page, Opera’s about page, or Firefox’s `about:profiles` (Root Directory). Close that browser, select bookmarks and/or history, and choose the folder for **one profile**, not its parent. Vitro previews up to 5,000 entries per category, excludes non-web and embedded-credential URLs, and deduplicates by URL within each category. **Import selected links** saves flat lists of titles and addresses in the local profile’s `imported.json`. No passwords, cookies, folder hierarchy, or visit times are imported. You still need to sign in on each site in Vitro. **Menu → Imported links** shows the totals and lets you search, open, or clear saved links.
 
-The mobile shell is a minimal Kotlin + Android WebView wrapper sharing the
-`shared/` web assets: translucent wallpaper-peek theme
-(`windowIsTranslucent` / `FLAG_SHOW_WALLPAPER`), edge-to-edge content via
-`enableEdgeToEdge()` (API 35) with a legacy fallback, a single-WebView 3-stage
-launch (glass card → morphing droplet → edge-to-edge page), and a bottom-anchored
-floating Liquid Glass pill with left/right tab swipes and swipe-up tab stack.
+Open **Menu → Settings** or enter `vitro://settings` to choose System (default), Light, or Dark and pick Google, DuckDuckGo, or Wikipedia. [Settings](docs/screenshots/settings.png) also lets you toggle page colors, interface animations, New Tab droplet motion and startup tab restoration separately. These choices are saved in the desktop profile. The tab strip and toolbar use an opaque page background when available, then a matching theme-color meta tag, then the selected theme. Menus and internal pages use the selected theme.
 
-### Desktop global shortcuts
+Find text with Ctrl/Cmd+F, view downloads with Ctrl/Cmd+J, and zoom with Ctrl/Cmd plus +, − or 0. Completed downloads can be shown in their folder. With startup restoration enabled (the default), tab URLs and selection are saved locally to `tabs.json` in the Electron user data directory. Turning restoration off removes the saved list without closing current tabs. Restoring tabs brings back addresses, not form data or full navigation histories. Ghostery’s network filter engine applies the bundled third-party domain rules locally; this is not a complete EasyList subscription.
 
-| Shortcut | Action |
-| --- | --- |
-| `Ctrl/Cmd + L` or `K` | Toggle floating command pill |
-| `Enter` | Submit search / URL / bang |
-| `Esc` | Close pill → back to glass launcher |
+## Android
 
-### Bangs & `vitro://` routes
+The native header and new tab share the same search engine. **Menu → Search engine** switches between DuckDuckGo (default), Google, and Wikipedia. Web pages use the default Android WebView user agent. Reload and Stop are in the overflow menu.
 
-Built-ins — `!yt` · `!gh` · `!w` · `!r` · `!ddg` · `!hn` · `!x` (+ bare-host inference and DuckDuckGo fallback) —
-resolve locally in 0 ms. The launcher card holds a custom-bang row to add your
-own pipelines (`!bang https://site.com/page?q=`). `vitro://settings`, `vitro://bangs` and
-`vitro://newtab` are the shell routes.
+[Android header](docs/screenshots/android-header.png) · [Overflow menu](docs/screenshots/android-overflow.png) — captured on an Android 15 emulator.
 
-### Network shield
+There is no manual update button in the preview. The app checks GitHub’s latest stable release on foreground entry, at most once per day after a successful check. The check contacts GitHub without tab URLs. If a newer Android build exists, users can download it from the prompt. The updater checks the package, version and signing certificate before invoking the Android installer. Android requires user approval; there is no silent installer.
 
-`shared/js/vitro-core.js` holds Vitro's curated blocklist of ad/tracker domains,
-applied **at the network layer** before bytes download —
-`session.webRequest.onBeforeRequest` on desktop, `WebViewClient.shouldInterceptRequest`
-on Android.
+**Maintainer setup before distributing updatable builds:**
 
----
+1. Generate and securely back up a persistent Android signing keystore outside the repository. The test workflow defaults to an ephemeral key, which is only suitable for trying the app. Moving from that key to the permanent one requires uninstalling the preview first, which removes its local data.
+2. For local Gradle signing set `VITRO_KEYSTORE` to its absolute path and configure `VITRO_KEYSTORE_PASSWORD`, `VITRO_KEY_ALIAS` and `VITRO_KEY_ALIAS_PASSWORD`. For trusted CI, configure repository Actions secrets with those password/alias names and `VITRO_KEYSTORE_BASE64` for the keystore contents. Do not commit these values. Use the same key for every version.
+3. Increase both `versionCode` and `versionName` in `android/app/build.gradle`. Build with JDK 17, Android SDK 35 and Gradle 8.10.2 (`cd android && gradle assembleRelease`). When approved for distribution, attach `Vitro-android.apk` to a stable GitHub release tagged `vX.Y.Z` matching the APK version. Only the **latest** stable release is checked. The preview workflow never publishes a release.
 
-## Design system
+## Development
 
-Full Liquid Glass stack: multi-layer glass fills, 1px specular edges, inner
-refractive shadows, chromatic dispersion glows, film-grain depth, organic
-`border-radius` morph keyframes with a `cubic-bezier(0.16, 1, 0.3, 1)` spring,
-ambient clock, quick-launch orbs, and an adaptive bezel that samples the active
-page's average color and tints the frame.
+Use Node.js 22.12 or newer, npm and a desktop environment with the system libraries required by Electron 43. From the repository root:
 
-## Repository layout
-
-```
-shared/
-  assets/          vitro-droplet.svg (chromatic glass emblem)
-  css/             liquid-glass.css — full design system
-  js/              vitro-core.js (bangs + blocklist, UMD) · newtab.js
-  web/             newtab.html — shell renderer (desktop & mobile)
-  tests/           node --test unit tests
-desktop/
-  src/             main.js (3-stage orchestration) · preload.js
-  scripts/         sync-shared.js (copies shared/ into assets/)
-  build/           electron-builder config (inline in package.json)
-android/
-  app/             Kotlin + WebView shell · Gradle build · resources
-.github/workflows/
-  validate.yml     Static validation + shared-core tests on every push/PR
-  auto-merge.yml   Merges `feature/**` and `release/**` PRs when approved & green
-  build-release.yml  Builds desktop installers + Android APK; publishes GitHub Release
+```sh
+npm ci --prefix desktop
+npm start
 ```
 
-## CI & releases
+`npm start` synchronizes shared assets before launching Electron. Edit source in `desktop/src` and `shared`, not the generated `desktop/assets` directory.
 
-Every `main` push or `v*` tag runs **Build & Release**:
+## Verification
 
-1. `desktop` matrix — ubuntu / windows / macOS build NSIS + portable `.exe`,
-   `.dmg` and `.AppImage` + `.deb` via electron-builder.
-2. `android` — Gradle `assembleRelease` → `Vitro-android.apk`.
-3. `release` — publishes (or updates) a `vX.Y.Z` GitHub Release with **all
-   desktop installers and the APK attached as downloadable assets**.
+```sh
+npm run check   # syntax and repository structure
+npm test        # shared router, storage and desktop routing tests
+npm run sync-shared && node --test desktop/test/profile.test.js
+npm run smoke   # Linux: needs Electron, Xvfb, xvfb-run, xauth, Openbox and xprop
+npm --prefix desktop run test:frame  # Windows or macOS (screen access needed for traffic lights)
+```
 
-The release tag tracks the `version` field in `desktop/package.json`. Bump it and
-push to `main` (or push a `v*` tag) for a fresh release.
+The smoke command starts Electron with a temporary profile, serves a local test page and intercepts the outgoing Google navigation before network access, redirecting it to a local search fixture. It checks page bounds and title, keyboard and pointer input, tab switching and canvas activity. It reports time from spawning Electron through automated setup and the first new-tab capture, excluding Xvfb startup. This includes setup interaction and is not a standalone launch benchmark.
 
-## Notes
+### Screenshots from the running app
 
-- Desktop shell auto-quits on window close (`app.quit`).
-- The idle Tab Hibernation setting mutes/destroys idle views after 90 s
-  (reloads on next interaction).
-- Desktop package builds require network access to fetch Electron and
-  electron-builder; the sandbox-agnostic checks (`npm run check`, `npm test`)
-  run without network.
-- Android release signing via CI: set `VITRO_KEYSTORE`, `VITRO_KEYSTORE_PASSWORD`,
-  `VITRO_KEY_ALIAS`, `VITRO_KEY_ALIAS_PASSWORD` GitHub secrets for a signed
-  release — otherwise the build falls back to the debug keystore (artifact is
-  still produced for CI verification).
+The desktop images below come from Linux Electron smoke runs.
+
+- [Welcome](docs/screenshots/welcome.png) — first-run appearance picker.
+- [Import](docs/screenshots/import.png) — bookmark and history preview using a synthetic Helium profile.
+
+- [Logo](docs/screenshots/logo.png) — direct page capture of the full droplet and Vitro wordmark.
+- [New tab](docs/screenshots/newtab.png) — toolbar and initial new tab with the search field and canvas.
+- [Search](docs/screenshots/search.png) — `!gh electron` typed in the second tab, before submission.
+- [Tabs](docs/screenshots/tabs.png) — two tabs with the local HTTP page selected.
+- [Search results](docs/screenshots/results.png) — two matches for “night skies” from the local fixture, not a live Google page.
+- [Narrow window](docs/screenshots/narrow.png) — 900px wide, with 86px between each canvas edge and the window.
+- [Wide window](docs/screenshots/wide.png) — 1600px wide, with 436px of clearance per side.
+
+Each full-window PNG joins the chrome and page `webContents.capturePage()` bitmaps at their actual view boundary. A screenshot alone does not indicate a passing smoke run.

@@ -1,517 +1,589 @@
 'use strict';
-
-/**
- * Vitro — Desktop Shell (Electron)
- * =================================
- * One frameless, transparent Chrome/web-view pipeline:
- *
- *   shell window (transparent) — glass launcher (stage 1) → blob (stage 2)
- *                              → shell chrome (stage 3: bezel + tab strip + pill)
- *   page window  (transparent) — hosts the pre-warmed WebContentsView
- *
- * State lives in-memory; restored across launches from userData/window-state.json.
- */
-
 const path = require('node:path');
-const fs = require('node:fs');
-const { app, BrowserWindow, WebContentsView, session, ipcMain } = require('electron');
+const { pathToFileURL } = require('node:url');
+const {
+  dialog,
+  nativeTheme,
+  protocol,
+  net,
+  app,
+  BrowserWindow,
+  WebContentsView,
+  ipcMain,
+  session,
+  screen,
+  Menu,
+} = require('electron');
 
-const SHARED_DIR = path.join(__dirname, '..', 'assets', 'shared');
-const CORE = require(path.join(SHARED_DIR, 'js', 'vitro-core.js'));
+const { sessionFile, preferencesFile } = require('./profile');
+const importer = require('./importer');
+const downloads = require('./downloads');
+const { blocked } = require('./shield');
+const HEIGHT = 92;
+const SETTINGS = 'vitro://settings/';
+const WELCOME = 'vitro://welcome/';
+const HOME = 'vitro://newtab/';
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'vitro', privileges: { standard: true, secure: true } },
+]);
 
-const STATE_PATH = () => path.join(app.getPath('userData'), 'window-state.json');
-const DEFAULT_BOUNDS = { width: 1180, height: 780 };
-const FAILSAFE_MS = 2_500;
-const IDLE_HIBERNATE_MS = 90_000;
-
-/* --------------------------- CLI flags ---------------------------------- */
-
-for (const s of [
-  'disable-background-networking',
-  'disable-sync',
-  'disable-breakpad',
-  'enable-gpu-rasterization',
-  'enable-zero-copy',
-  'disable-translate',
-  'disable-default-apps',
-  'disable-domain-reliability',
-]) {
-  try { app.commandLine.appendSwitch(s); } catch (_) { /* ignore */ }
-}
-app.commandLine.appendSwitch('disable-features', 'TranslateUI,MediaRouter');
-
-/* --------------------------- state -------------------------------------- */
-
-const mainSettings = { adBlock: true, hibernate: true };
-
-const STATE = {
-  shellWindow: null,
-  pageWindow: null,
-  stage: 'launcher', // launcher | loading | shell
-  tabs: [],          // [{ id, url, title, view, idleTimer }]
-  activeTabId: null,
-  pendingTint: null,
-  failsafeTimer: null,
-  idleTimer: null,
-  hibernated: false,
-  didFinishDuringSubmit: false,
-  tabSeq: 1,
-};
-
-function readState() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(STATE_PATH(), 'utf8'));
-    if (parsed && typeof parsed.width === 'number' && typeof parsed.height === 'number') return parsed;
-  } catch (_) { /* corrupt or missing */ }
-  return null;
-}
-
-function writeState(state) {
-  try {
-    fs.mkdirSync(path.dirname(STATE_PATH()), { recursive: true });
-    fs.writeFileSync(STATE_PATH(), JSON.stringify(state, null, 2));
-  } catch (e) {
-    console.error('[vitro] failed to persist window state:', e.message);
-  }
-}
-
-let saveTimer = null;
-function saveStateDebounced() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    if (!STATE.pageWindow || STATE.pageWindow.isDestroyed()) return;
-    const b = STATE.pageWindow.getBounds();
-    writeState({ width: b.width, height: b.height, x: b.x, y: b.y });
-  }, 600);
-}
-
-function restoreBounds() {
-  const s = readState();
-  if (s && s.width >= 640 && s.height >= 460 && s.width <= 4000 && s.height <= 2600) return s;
-  return Object.assign({}, DEFAULT_BOUNDS);
-}
-
-/* --------------------------- windows ------------------------------------- */
-
-function createShellWindow() {
-  STATE.shellWindow = new BrowserWindow({
-    width: 560,
-    height: 680,
-    frame: false,
-    transparent: true,
-    movable: true,
-    resizable: true,
-    minimizable: false,
-    maximizable: false,
-    show: false,
-    center: true,
-    titleBarStyle: 'hidden',
-    backgroundColor: '#00000000',
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: false,
-      backgroundThrottling: false,
-      devTools: false,
-    },
+function registerInternalPages() {
+  const logo = '../assets/shared/assets/vitro-droplet.svg';
+  const pages = new Map([
+    [
+      'newtab',
+      new Map([
+        ['/', 'newtab.html'],
+        ['/newtab.css', 'newtab.css'],
+        ['/newtab.js', 'newtab.js'],
+        ['/logo.svg', logo],
+      ]),
+    ],
+    [
+      'settings',
+      new Map([
+        ['/', 'settings.html'],
+        ['/chrome.css', 'chrome.css'],
+        ['/settings.js', 'settings.js'],
+      ]),
+    ],
+    [
+      'welcome',
+      new Map([
+        ['/', 'welcome.html'],
+        ['/chrome.css', 'chrome.css'],
+        ['/welcome.css', 'welcome.css'],
+        ['/welcome.js', 'welcome.js'],
+        ['/logo.svg', logo],
+      ]),
+    ],
+  ]);
+  protocol.handle('vitro', (request) => {
+    const { host, pathname } = new URL(request.url);
+    const file = pages.get(host)?.get(pathname);
+    if (!file) return new Response(null, { status: 404 });
+    return net.fetch(pathToFileURL(path.join(__dirname, file)).href);
   });
-  STATE.shellWindow.loadFile(path.join(SHARED_DIR, 'web', 'newtab.html'));
-  const shell = STATE.shellWindow;
-  shell.once('ready-to-show', () => shell.show());
-  shell.on('closed', () => { STATE.shellWindow = null; });
 }
 
-function createPageWindow() {
-  if (STATE.pageWindow && !STATE.pageWindow.isDestroyed()) return STATE.pageWindow;
-  const b = restoreBounds();
-  let x = b.x;
-  let y = b.y;
-  if (x === undefined || y === undefined) {
-    const display = app.getPrimaryDisplay().workArea;
-    x = Math.round(display.x + (display.width - b.width) / 2);
-    y = Math.round(display.y + (display.height - b.height) / 2);
-  }
-  STATE.pageWindow = new BrowserWindow({
-    x, y,
-    width: b.width,
-    height: b.height,
-    frame: false,
-    transparent: true,
-    resizable: true,
-    movable: true,
-    minimizable: false,
-    maximizable: false,
-    show: false,
-    titleBarStyle: 'hidden',
-    backgroundColor: '#00000000',
-    webPreferences: {
-      backgroundThrottling: true,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      spellcheck: false,
-      devTools: false,
-      allowRunningInsecureContent: false,
-    },
+let win, active, menu, panel, profile, prefs, saveTimer;
+let restoring = true,
+  closing = false;
+const panelSizes = { menu: [296, 396], find: [360, 56], downloads: [350, 288] };
+function panelState() {
+  if (!menu || menu.webContents.isDestroyed()) return;
+  menu.webContents.send('panel', {
+    panel,
+    zoom: Math.round(active.wc.getZoomFactor() * 100),
+    downloads: panel === 'downloads' ? downloads.list() : [],
   });
-  const win = STATE.pageWindow;
-  win.once('closed', () => { STATE.pageWindow = null; });
-  win.on('resize', () => { syncBounds(); saveStateDebounced(); });
-  win.on('move', () => { syncBounds(); saveStateDebounced(); });
-  return win;
 }
+const tabs = [];
+const closed = [];
+const preferences = { preload: path.join(__dirname, 'preload.js'), sandbox: true };
 
-function syncBounds() {
-  const page = STATE.pageWindow;
-  const shell = STATE.shellWindow;
-  if (!page || page.isDestroyed() || !shell || shell.isDestroyed()) return;
-  const b = page.getBounds();
-  const s = shell.getBounds();
-  if (b.width !== s.width || b.height !== s.height || b.x !== s.x || b.y !== s.y) {
-    shell.setBounds(b);
-  }
-}
-
-function destroyViewForTab(tab) {
-  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) { if (tab) tab.view = null; return; }
-  try {
-    if (STATE.pageWindow && !STATE.pageWindow.isDestroyed()) {
-      STATE.pageWindow.contentView.removeChildView(tab.view);
+function shortcuts(wc) {
+  wc.on('before-input-event', (event, key) => {
+    if (key.type !== 'keyDown' || key.alt || key.isComposing) return;
+    const mod = process.platform === 'darwin' ? key.meta : key.control;
+    const letter = key.key.toLowerCase();
+    let action;
+    if (key.key === 'F5') action = 'reload';
+    else if (key.control && key.key === 'Tab') action = key.shift ? 'previous' : 'next';
+    else if (mod && key.shift && letter === 't') action = 'reopen';
+    else if (mod && !key.shift)
+      action = { t: 'new', w: 'close', l: 'address', r: 'reload' }[letter];
+    if (mod && !key.shift && letter === 'f') action = 'find';
+    if (mod && !key.shift && letter === 'j') action = 'downloads';
+    if (mod && ['=', '+', '-', '0'].includes(letter)) {
+      action = letter === '0' ? 'reset' : letter === '-' ? 'smaller' : 'larger';
     }
-  } catch (_) { /* ignore */ }
-  try { tab.view.webContents.destroy(); } catch (_) { /* ignore */ }
-  tab.view = null;
-}
-
-function destroyAllViews() {
-  for (const tab of STATE.tabs) destroyViewForTab(tab);
-}
-
-function sendShell(name, payload) {
-  const shell = STATE.shellWindow;
-  if (!shell || shell.isDestroyed()) return;
-  try { shell.webContents.send(name, payload || {}); } catch (_) { /* ignore */ }
-}
-
-function syncTabsToShell() {
-  const payload = STATE.tabs.map(t => ({
-    id: t.id,
-    title: t.title || '',
-    url: t.url || '',
-    active: t.id === STATE.activeTabId,
-    hibernated: !t.view,
-  }));
-  sendShell('vitro:tabs-changed', payload);
-}
-
-/* --------------------------- page loading ------------------------------- */
-
-function captureBezelTint(view) {
-  try {
-    const img = view.webContents.capturePage();
-    if (!img || img.isEmpty()) return null;
-    const size = img.getSize();
-    const w = size.width, h = size.height;
-    if (!w || !h) return null;
-    const bitmap = img.toBitmap();
-    if (!bitmap || !bitmap.length) return null;
-    let r = 0, g = 0, b = 0, n = 0;
-    const total = w * h;
-    const stride = Math.max(1, Math.floor(total / 3500));
-    for (let i = 0; i < bitmap.length; i += 3 * stride) {
-      r += bitmap[i]; g += bitmap[i + 1]; b += bitmap[i + 2]; n++;
+    if (action) {
+      event.preventDefault();
+      // Avoid destroying the sender inside Chromium's input callback.
+      setImmediate(() => {
+        if (!win.isDestroyed()) command(action);
+      });
     }
-    if (!n) return null;
-    return `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})`;
-  } catch (_) { return null; }
-}
-
-function finalizeShell() {
-  if (STATE.stage !== 'loading') return;
-  STATE.stage = 'shell';
-  clearTimeout(STATE.failsafeTimer);
-  STATE.failsafeTimer = null;
-
-  const page = STATE.pageWindow;
-  if (page && !page.isDestroyed()) {
-    if (!page.isVisible()) page.show();
-    syncBounds();
-  }
-  const shell = STATE.shellWindow;
-  if (shell && !shell.isDestroyed()) {
-    // shell stays in front, but non-interactive areas let clicks pass through
-    shell.setIgnoreMouseEvents(true, { forward: true });
-    shell.moveTop();
-  }
-  if (STATE.pendingTint) {
-    sendShell('vitro:tint', { tint: STATE.pendingTint });
-    STATE.pendingTint = null;
-  }
-  const active = STATE.tabs.find(t => t.id === STATE.activeTabId);
-  if (active && active.view && !active.view.webContents.isDestroyed()) {
-    try { active.title = active.view.webContents.getTitle(); } catch (_) { /* ignore */ }
-  }
-  sendShell('vitro:stage', { stage: 3 });
-  syncTabsToShell();
-  armHibernationTimer();
-}
-
-function attachViewEvents(view, tab) {
-  view.webContents.on('did-finish-load', () => {
-    if (STATE.stage !== 'loading' || tab.id !== STATE.activeTabId) return;
-    STATE.didFinishDuringSubmit = true;
-    const tint = captureBezelTint(view);
-    if (tint) STATE.pendingTint = tint;
-    finalizeShell();
-  });
-  view.webContents.on('page-title-updated', () => {
-    const t = STATE.tabs.find(x => x.id === tab.id);
-    if (t) t.title = view.webContents.getTitle();
-    syncTabsToShell();
-  });
-  view.webContents.on('destroyed', () => {
-    const t = STATE.tabs.find(x => x.id === tab.id);
-    if (t) t.view = null;
   });
 }
 
-function startLoading(resolution) {
-  STATE.tabSeq += 1;
-  const tab = { id: STATE.tabSeq, url: resolution.url, title: '', view: null };
-  STATE.tabs.push(tab);
-  STATE.activeTabId = tab.id;
-  STATE.stage = 'loading';
-  STATE.pendingTint = null;
-  STATE.didFinishDuringSubmit = false;
-  STATE.hibernated = false;
+// Native views are opaque before Chromium has parsed any CSS. Keep these
+// backing colors in sync with --paper and --surface in the internal pages.
+function paper() {
+  return nativeTheme.shouldUseDarkColors ? '#13191f' : '#f5f7f8';
+}
+function surface() {
+  return nativeTheme.shouldUseDarkColors ? '#1d252e' : '#ffffff';
+}
+function paintBacking(tab, url) {
+  if (url === HOME || url === WELCOME) tab.view.setBackgroundColor(paper());
+  else tab.view.setBackgroundColor(url === SETTINGS ? surface() : '#ffffff');
+}
+function updateBacking() {
+  if (win.isDestroyed()) return;
+  win.setBackgroundColor(paper());
+  menu?.setBackgroundColor(surface());
+  for (const tab of tabs) paintBacking(tab, tab.wc.getURL() || tab.initial);
+}
 
-  clearTimeout(STATE.idleTimer);
-  clearTimeout(STATE.failsafeTimer);
-
-  const page = createPageWindow();
-  const view = new WebContentsView({
-    webPreferences: {
-      partition: 'persist:vitro',
-      contextIsolation: true,
-      sandbox: true,
-      spellcheck: false,
-      nodeIntegration: false,
-      backgroundThrottling: true,
-    },
-  });
-  tab.view = view;
-  page.contentView.addChildView(view);
-  attachViewEvents(view, tab);
-
-  STATE.failsafeTimer = setTimeout(() => finalizeShell(), FAILSAFE_MS);
-
-  try {
-    view.webContents.loadURL(resolution.url).catch((e) => {
-      console.warn('[vitro] loadURL failed:', e && e.message);
+function showMenu(mode = 'menu') {
+  if (menu) {
+    if (panel === 'find') active.wc.stopFindInPage('clearSelection');
+    panel = mode;
+    layout();
+    panelState();
+    return;
+  }
+  panel = mode;
+  const view = new WebContentsView({ webPreferences: preferences });
+  view.setBackgroundColor(surface());
+  view.setBorderRadius(16);
+  menu = view;
+  win.contentView.addChildView(view);
+  layout();
+  shortcuts(view.webContents);
+  view.webContents.on('blur', hideMenu);
+  view.webContents
+    .loadFile(path.join(__dirname, 'menu.html'))
+    .then(() => {
+      if (menu === view) {
+        view.webContents.focus();
+        panelState();
+      }
+    })
+    .catch((error) => {
+      if (menu === view) console.error(error);
     });
-  } catch (e) {
-    console.warn('[vitro] loadURL threw:', e && e.message);
+}
+
+function hideMenu() {
+  if (!menu) return;
+  if (panel === 'find' && !active.wc.isDestroyed()) active.wc.stopFindInPage('clearSelection');
+  const view = menu;
+  menu = null;
+  win.contentView.removeChildView(view);
+  view.webContents.close();
+}
+
+function layout() {
+  const { width, height } = win.contentView.getBounds();
+  if (menu) {
+    const [w, h] = panelSizes[panel];
+    menu.setBounds({
+      x: width - w - 10,
+      y: HEIGHT,
+      width: w,
+      height: Math.min(h, height - HEIGHT),
+    });
   }
-
-  sendShell('vitro:stage', { stage: 2 });
-  syncTabsToShell();
-  return tab;
+  for (const tab of tabs)
+    tab.view.setBounds({ x: 0, y: HEIGHT, width, height: Math.max(1, height - HEIGHT) });
 }
 
-/* --------------------------- hibernation -------------------------------- */
-
-function armHibernationTimer() {
-  clearTimeout(STATE.idleTimer);
-  if (!mainSettings.hibernate) return;
-  STATE.idleTimer = setTimeout(() => hibernateActiveView(), IDLE_HIBERNATE_MS);
+function saveSession() {
+  if (prefs.values.restore) profile.save(tabs, active);
+  else profile.clear();
 }
 
-function hibernateActiveView() {
-  const tab = STATE.tabs.find(t => t.id === STATE.activeTabId);
-  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
-  STATE.hibernated = true;
-  try { tab.view.webContents.setAudioMuted(true); } catch (_) { /* ignore */ }
-  try { tab.view.webContents.stop(); } catch (_) { /* ignore */ }
-  destroyViewForTab(tab);
-}
-
-function awakenActiveView() {
-  clearTimeout(STATE.idleTimer);
-  if (STATE.hibernated) STATE.hibernated = false;
-  const tab = STATE.tabs.find(t => t.id === STATE.activeTabId);
-  if (!tab || !tab.url) return;
-  if (tab.view && !tab.view.webContents.isDestroyed()) {
-    try { tab.view.webContents.setAudioMuted(false); } catch (_) { /* ignore */ }
-    armHibernationTimer();
-    return;
+function publish() {
+  if (!win || win.isDestroyed() || closing || !active) return;
+  if (!restoring) {
+    clearTimeout(saveTimer);
+    if (prefs.values.restore) saveTimer = setTimeout(saveSession, 500);
   }
-  const page = STATE.pageWindow;
-  if (!page || page.isDestroyed()) return;
-  const view = new WebContentsView({
-    webPreferences: {
-      partition: 'persist:vitro',
-      contextIsolation: true,
-      sandbox: true,
-      spellcheck: false,
-      nodeIntegration: false,
-      backgroundThrottling: true,
-    },
+  const { wc } = active;
+  win.webContents.send('state', {
+    engine: prefs.values.engine,
+    restoring,
+    motion: prefs.values.motion,
+    pageColor: prefs.values.tint ? active.color : null,
+    active: wc.id,
+    tabs: tabs.map((tab) => ({
+      id: tab.wc.id,
+      title: tab.wc.getTitle() || tab.wc.getURL() || 'New Tab',
+      favicon: tab.favicon,
+    })),
+    url: wc.getURL(),
+    loading: wc.isLoadingMainFrame(),
+    back: wc.navigationHistory.canGoBack(),
+    forward: wc.navigationHistory.canGoForward(),
+    maximized: win.isMaximized(),
   });
-  tab.view = view;
-  page.contentView.addChildView(view);
-  attachViewEvents(view, tab);
-  try { view.webContents.setAudioMuted(false); } catch (_) { /* ignore */ }
-  try { view.webContents.loadURL(tab.url).catch(() => {}); } catch (_) { /* ignore */ }
-  armHibernationTimer();
 }
 
-/* --------------------------- tabs ---------------------------------------- */
+function updateMotion() {
+  const enabled =
+    prefs.values.animateHome && win.isVisible() && win.isFocused() && !win.isMinimized();
+  for (const tab of tabs) {
+    if (tab.wc.getURL() === HOME) tab.wc.send('motion', enabled && tab === active);
+  }
+}
 
-function switchToTab(id) {
-  const tab = STATE.tabs.find(t => t.id === id);
+function navigate(url) {
+  if (
+    typeof url !== 'string' ||
+    (![HOME, SETTINGS, WELCOME].includes(url) && !/^https?:\/\//i.test(url))
+  )
+    return;
+  if (url === HOME) paintBacking(active, url);
+  active.wc.loadURL(url).catch((error) => {
+    if (error.code !== 'ERR_ABORTED') console.error(error.message);
+  });
+  if (!active.pendingHome) active.wc.focus();
+}
+
+function select(tab) {
   if (!tab) return;
-  clearTimeout(STATE.idleTimer);
-  STATE.activeTabId = tab.id;
-  STATE.hibernated = false;
+  active = tab;
+  for (const item of tabs) item.view.setVisible(item === tab && !item.pendingHome);
+  if (tab.pendingHome) win.webContents.focus();
+  else tab.wc.focus();
+  updateMotion();
+  publish();
+}
 
-  // hide (keep alive) other views
-  for (const t of STATE.tabs) {
-    if (t.id === id || !t.view || t.view.webContents.isDestroyed()) continue;
-    try { STATE.pageWindow && !STATE.pageWindow.isDestroyed() && STATE.pageWindow.contentView.removeChildView(t.view); } catch (_) {}
-    try { t.view.webContents.setAudioMuted(true); } catch (_) {}
+function close(tab) {
+  if (!tab) return;
+  const index = tabs.indexOf(tab);
+  closed.push({ url: tab.wc.getURL() || HOME, index });
+  if (closed.length > 25) closed.shift();
+  tabs.splice(index, 1);
+  win.contentView.removeChildView(tab.view);
+  tab.wc.close();
+  if (!tabs.length) open(HOME);
+  else if (tab === active) select(tabs[index] || tabs.at(-1));
+  else publish();
+}
+
+function open(url, index = tabs.length, showLibrary = false) {
+  const view = new WebContentsView({
+    webPreferences: { sandbox: true, preload: path.join(__dirname, 'page.js') },
+  });
+  const wc = view.webContents;
+  const tab = { view, wc, initial: url, pendingHome: url === HOME };
+  view.setVisible(false);
+  paintBacking(tab, url);
+  // Keep the themed backing visible instead of the empty about:blank document.
+  if (tab.pendingHome)
+    wc.once('did-stop-loading', () => {
+      tab.pendingHome = false;
+      if (tab !== active || closing) return;
+      view.setVisible(true);
+      if (!tab.editingAddress && !menu) wc.focus();
+      updateMotion();
+    });
+  wc.on('found-in-page', (_, result) => {
+    if (menu && panel === 'find' && tab === active && result.finalUpdate) {
+      menu.webContents.send('matches', `${result.activeMatchOrdinal}/${result.matches}`);
+    }
+  });
+  tabs.splice(index, 0, tab);
+  shortcuts(wc);
+  wc.on('dom-ready', () => {
+    sendPreferences(wc);
+    if (showLibrary && wc.getURL() === SETTINGS) wc.send('show-library');
+    showLibrary = false;
+    updateMotion();
+  });
+  wc.on('page-favicon-updated', (_, icons) => {
+    tab.favicon = icons.find((icon) => /^https?:/i.test(icon));
+    publish();
+  });
+  wc.on('did-navigate', (_, url) => {
+    paintBacking(tab, url);
+    delete tab.preview;
+    tab.favicon = null;
+    tab.color = null;
+  });
+  function sampleColor() {
+    if (/^https?:/.test(wc.getURL())) wc.send('sample-color');
   }
+  wc.on('did-finish-load', sampleColor);
+  wc.on('did-navigate-in-page', (_, url, isMainFrame) => {
+    if (isMainFrame) sampleColor();
+  });
+  win.contentView.addChildView(view);
+  layout();
+  for (const event of [
+    'did-start-loading',
+    'did-stop-loading',
+    'did-navigate',
+    'did-navigate-in-page',
+    'page-title-updated',
+  ]) {
+    wc.on(event, publish);
+  }
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) open(url);
+    return { action: 'deny' };
+  });
+  select(tab);
+  navigate(url);
+}
 
-  if (tab.view && tab.view.webContents.isDestroyed()) tab.view = null;
-  if (!tab.view) {
-    awakenActiveView();
-    syncTabsToShell();
+function command(action, value) {
+  const { wc } = active;
+  if (['menu', 'find', 'downloads'].includes(action)) return showMenu(action);
+  if (['smaller', 'larger', 'reset'].includes(action)) {
+    const factor = action === 'reset' ? 1 : wc.getZoomFactor() + (action === 'larger' ? 0.1 : -0.1);
+    wc.setZoomFactor(Math.max(0.5, Math.min(3, Math.round(factor * 10) / 10)));
+    panelState();
     return;
   }
-
-  const page = STATE.pageWindow;
-  if (!page || page.isDestroyed()) {
-    awakenActiveView();
+  if (action === 'download') return downloads.action(value);
+  if (action === 'searchPage') {
+    if (!value.text) wc.stopFindInPage('clearSelection');
+    else wc.findInPage(value.text, { forward: value.forward, findNext: !value.next });
     return;
   }
-  try { page.contentView.removeChildView(tab.view); } catch (_) {}
-  try { tab.view.webContents.setAudioMuted(false); } catch (_) {}
-  page.contentView.addChildView(tab.view);
-  syncTabsToShell();
-  armHibernationTimer();
-}
-
-/* --------------------------- reset -------------------------------------- */
-
-function resetLauncher() {
-  STATE.stage = 'launcher';
-  STATE.hibernated = false;
-  clearTimeout(STATE.idleTimer);
-  clearTimeout(STATE.failsafeTimer);
-  const page = STATE.pageWindow;
-  if (page && !page.isDestroyed()) page.hide();
-  const shell = STATE.shellWindow;
-  if (shell && !shell.isDestroyed()) {
-    shell.setIgnoreMouseEvents(true, { forward: true });
-    shell.moveTop();
+  hideMenu();
+  const byId = (id) => tabs.find((tab) => tab.wc.id === id);
+  switch (action) {
+    case 'library':
+    case 'settings':
+      open(SETTINGS, tabs.length, action === 'library');
+      break;
+    case 'new':
+      open(HOME);
+      break;
+    case 'select':
+      select(byId(value));
+      break;
+    case 'next':
+      select(tabs[(tabs.indexOf(active) + 1) % tabs.length]);
+      break;
+    case 'previous':
+      select(tabs.at(tabs.indexOf(active) - 1));
+      break;
+    case 'close':
+      close(value == null ? active : byId(value));
+      break;
+    case 'reopen': {
+      const recent = closed.pop();
+      if (recent) open(recent.url, recent.index);
+      break;
+    }
+    case 'move': {
+      const tab = byId(value.id);
+      if (!tab || !Number.isInteger(value.index)) break;
+      tabs.splice(tabs.indexOf(tab), 1);
+      tabs.splice(value.index, 0, tab);
+      publish();
+      break;
+    }
+    case 'resolved':
+      if (wc.id === value.id && wc.getURL() === HOME) navigate(value.url);
+      break;
+    case 'navigate':
+      navigate(value);
+      break;
+    case 'back':
+      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+      break;
+    case 'forward':
+      if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+      break;
+    case 'reload':
+      win.webContents.send('reload-effect');
+      wc.reload();
+      break;
+    case 'stop':
+      wc.stop();
+      break;
+    case 'address':
+      if (active.pendingHome) active.editingAddress = true;
+      win.webContents.focus();
+      win.webContents.send('address');
+      break;
+    case 'page':
+      wc.focus();
+      break;
+    case 'minimize':
+      win.minimize();
+      break;
+    case 'maximize':
+      win.isMaximized() ? win.unmaximize() : win.maximize();
+      break;
+    case 'quit':
+      win.close();
+      break;
   }
-  sendShell('vitro:stage', { stage: 1 });
 }
 
-function resetWindowState() {
-  try { writeState({}); } catch (_) { /* ignore */ }
-  if (STATE.pageWindow && !STATE.pageWindow.isDestroyed()) {
-    try { STATE.pageWindow.close(); } catch (_) {}
+ipcMain.on('page-color', (event, url, rgb) => {
+  const tab = tabs.find((item) => item.wc === event.sender);
+  if (
+    !tab ||
+    event.senderFrame !== tab.wc.mainFrame ||
+    tab.wc.getURL() !== url ||
+    !/^https?:/.test(url)
+  )
+    return;
+  if (
+    rgb !== null &&
+    !(
+      Array.isArray(rgb) &&
+      rgb.length === 3 &&
+      rgb.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+    )
+  )
+    return;
+  tab.color = rgb;
+  if (tab === active) publish();
+});
+
+function sendPreferences(wc) {
+  if ([HOME, SETTINGS, WELCOME].includes(wc.getURL())) wc.send('preferences', prefs.values);
+}
+
+function trusted(event, ...pages) {
+  return (
+    event.sender === active?.wc &&
+    !event.sender.isDestroyed() &&
+    event.senderFrame === event.sender.mainFrame &&
+    pages.includes(event.sender.getURL())
+  );
+}
+
+let library;
+ipcMain.handle('library', (event, clear) => {
+  if (!trusted(event, SETTINGS)) return;
+  if (clear) library.clear();
+  return library.read();
+});
+
+ipcMain.handle('preview-import', async (event, browser, selected) => {
+  if (
+    !trusted(event, WELCOME) ||
+    !importer.browsers.includes(browser) ||
+    !Array.isArray(selected) ||
+    !selected.length ||
+    !selected.every((key) => importer.categories.includes(key))
+  )
+    return;
+  const tab = active;
+  delete tab.preview;
+  const result = await dialog.showOpenDialog(win, {
+    title: `Choose your ${browser} profile folder`,
+    properties: ['openDirectory', 'showHiddenFiles'],
+    buttonLabel: 'Preview import',
+  });
+  if (result.canceled || !trusted(event, WELCOME)) return;
+  const folder = result.filePaths[0];
+  const batch = await importer.scan({ folder, browser, selected });
+  if (!trusted(event, WELCOME)) return;
+  tab.preview = batch;
+  return { name: path.basename(folder), summary: library.merge(batch) };
+});
+ipcMain.handle('confirm-import', (event) => {
+  if (!trusted(event, WELCOME) || !active.preview) return;
+  const summary = library.merge(active.preview, true);
+  delete active.preview;
+  return summary;
+});
+
+ipcMain.handle('preference', (event, key, value) => {
+  if (!trusted(event, SETTINGS, WELCOME)) return false;
+  const saved = prefs.set(key, value);
+  if (saved && key === 'restore' && !value) profile.clear();
+  nativeTheme.themeSource = prefs.values.theme;
+  for (const tab of tabs) sendPreferences(tab.wc);
+  updateMotion();
+  publish();
+  return saved;
+});
+
+ipcMain.on('submit', (event, text) => {
+  if (
+    event.sender !== active?.wc ||
+    event.senderFrame !== event.sender.mainFrame ||
+    event.sender.getURL() !== HOME
+  )
+    return;
+  win.webContents.send('resolve', event.sender.id, text);
+});
+
+ipcMain.on('command', (event, ...args) => {
+  if (
+    (event.sender === win?.webContents || event.sender === menu?.webContents) &&
+    event.senderFrame === event.sender.mainFrame
+  )
+    command(...args);
+});
+
+app.whenReady().then(async () => {
+  registerInternalPages();
+  library = importer.library(app.getPath('userData'));
+  prefs = preferencesFile(app.getPath('userData'));
+  nativeTheme.themeSource = prefs.values.theme;
+  profile = sessionFile(app.getPath('userData'), HOME);
+  downloads.listen(session.defaultSession, () => {
+    if (panel === 'downloads') panelState();
+  });
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
+    callback({ cancel: blocked(details) }),
+  );
+  Menu.setApplicationMenu(null);
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
+    callback(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  win = new BrowserWindow({
+    width: Math.min(width, 1280),
+    height: Math.min(height, 840),
+    minWidth: 480,
+    minHeight: 300,
+    backgroundColor: paper(),
+    frame: false,
+    show: false,
+    title: 'Vitro',
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hidden',
+      trafficLightPosition: { x: 14, y: 14 },
+    }),
+    webPreferences: preferences,
+  });
+  nativeTheme.on('updated', updateBacking);
+  shortcuts(win.webContents);
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  await win.loadFile(path.join(__dirname, 'chrome.html'));
+  const saved = prefs.values.restore ? profile.load() : { urls: [HOME], selected: 0 };
+  if (saved.firstRun && !prefs.values.setupComplete) open(WELCOME);
+  else for (const url of saved.urls) open(url);
+  select(tabs[saved.selected] || tabs[0]);
+  restoring = false;
+  // On X11 the native resize can precede the final content view bounds.
+  win.contentView.on('bounds-changed', layout);
+  for (const event of [
+    'resize',
+    'maximize',
+    'unmaximize',
+    'enter-full-screen',
+    'leave-full-screen',
+  ]) {
+    win.on(event, () => {
+      layout();
+      publish();
+    });
   }
-  STATE.pageWindow = null;
-  destroyAllViews();
-  STATE.tabs = [];
-  STATE.activeTabId = null;
-  STATE.stage = 'launcher';
-  clearTimeout(STATE.idleTimer);
-  clearTimeout(STATE.failsafeTimer);
-  sendShell('vitro:stage', { stage: 1 });
-  syncTabsToShell();
-}
-
-/* --------------------------- IPC ---------------------------------------- */
-
-function registerIpc() {
-  ipcMain.handle('vitro:submit', async (_e, resolution) => {
-    if (!resolution || !resolution.url) return { ok: false };
-    try { startLoading(resolution); return { ok: true }; }
-    catch (e) { console.error('[vitro] submit failed', e); return { ok: false }; }
+  win.on('blur', hideMenu);
+  win.on('close', () => {
+    hideMenu();
+    clearTimeout(saveTimer);
+    saveSession();
   });
-
-  ipcMain.handle('vitro:reset-state', () => {
-    resetWindowState();
-    return { ok: true };
-  });
-
-  ipcMain.handle('vitro:tabs', () => {
-    return STATE.tabs.map(t => ({
-      id: t.id,
-      url: t.url || '',
-      title: t.title || '',
-      active: t.id === STATE.activeTabId,
-    }));
-  });
-
-  ipcMain.on('vitro:close', () => {
-    destroyAllViews();
+  win.on('closed', () => {
+    closing = true;
+    clearTimeout(saveTimer);
+    for (const tab of tabs) tab.wc.close();
     app.quit();
   });
-
-  ipcMain.on('vitro:reset', () => resetLauncher());
-
-  ipcMain.on('vitro:reload', () => {
-    const tab = STATE.tabs.find(t => t.id === STATE.activeTabId);
-    if (tab && tab.view && !tab.view.webContents.isDestroyed()) {
-      try { tab.view.webContents.reload(); } catch (_) {}
-    }
-  });
-
-  ipcMain.on('vitro:select-tab', (_e, id) => switchToTab(id));
-
-  ipcMain.on('vitro:setting-adblock', (_e, enabled) => { mainSettings.adBlock = Boolean(enabled); });
-
-  ipcMain.on('vitro:setting-hibernate', (_e, enabled) => {
-    mainSettings.hibernate = Boolean(enabled);
-    if (!mainSettings.hibernate) clearTimeout(STATE.idleTimer);
-    else armHibernationTimer();
-  });
-
-  ipcMain.on('vitro:interaction', () => {
-    if (STATE.hibernated) awakenActiveView();
-    else { clearTimeout(STATE.idleTimer); armHibernationTimer(); }
-  });
-}
-
-/* --------------------------- lifecycle ----------------------------------- */
-
-function installAdFilter() {
-  const sess = session.fromPartition('persist:vitro');
-  sess.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
-    if (mainSettings.adBlock && CORE.matchesBlocklist(details.url)) {
-      callback({ cancel: true });
-      return;
-    }
-    callback({});
-  });
-}
-
-app.whenReady().then(() => {
-  installAdFilter();
-  registerIpc();
-
-  createShellWindow();
-  createPageWindow();
-  if (STATE.pageWindow && !STATE.pageWindow.isDestroyed()) STATE.pageWindow.hide();
-
-  app.on('activate', () => {
-    const shell = STATE.shellWindow;
-    if (shell && !shell.isDestroyed()) shell.show();
-  });
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  for (const event of ['show', 'hide', 'blur', 'focus', 'minimize', 'restore'])
+    win.on(event, updateMotion);
+  win.show();
+  win.focus();
+  if (!active.pendingHome) active.wc.focus();
 });

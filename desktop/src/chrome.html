@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'self'; img-src 'self' https: http: data:"
+/>
+<title>Vitro</title>
+<link rel="stylesheet" href="chrome.css" />
+<header>
+  <section role="tablist"></section>
+  <button data-action="new" title="New tab"></button>
+  <aside>
+    <button data-action="minimize" title="Minimize"></button>
+    <button data-action="maximize" title="Maximize"></button>
+    <button data-action="quit" title="Close window"></button>
+  </aside>
+</header>
+<nav>
+  <button disabled data-action="back" title="Back"></button>
+  <button disabled data-action="forward" title="Forward"></button>
+  <button data-action="reload" title="Reload"></button>
+  <form>
+    <span></span>
+    <input
+      aria-label="Address"
+      placeholder="Search Google or type a URL"
+      spellcheck="false"
+      autocomplete="off"
+    />
+  </form>
+  <button data-action="menu" title="Menu"></button>
+</nav>
+<script src="../assets/shared/js/vitro-core.js"></script>
+<script src="chrome.js"></script>

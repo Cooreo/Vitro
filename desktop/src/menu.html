@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'" />
+<link rel="stylesheet" href="chrome.css" />
+<body class="menu">
+  <div id="menu" hidden>
+    <div class="wordmark">
+      <img src="../assets/shared/assets/vitro-droplet.svg" width="24" height="32" alt="" />Vitro
+    </div>
+    <button data-action="new">New tab<kbd>T</kbd></button>
+    <button data-action="reopen">Reopen closed tab<kbd>Shift+T</kbd></button>
+    <button data-action="close">Close tab<kbd>W</kbd></button>
+    <div class="tools zoom">
+      Zoom
+      <button data-action="smaller" title="Zoom out">−</button>
+      <button data-action="reset" title="Reset zoom"></button>
+      <button data-action="larger" title="Zoom in">+</button>
+    </div>
+    <button data-action="find">Find in page<kbd>F</kbd></button>
+    <button data-action="downloads">Downloads<kbd>J</kbd></button>
+    <button data-action="library">Imported links</button>
+    <button data-action="settings">Settings</button>
+  </div>
+  <div id="find" hidden>
+    <div class="tools">
+      <input type="search" placeholder="Find in page" aria-label="Find in page" /> <output></output
+      ><button data-action="prev" title="Previous">↑</button
+      ><button data-action="match" title="Next">↓</button
+      ><button data-action="page" title="Close">×</button>
+    </div>
+  </div>
+  <div id="downloads" hidden>
+    <div class="tools">
+      <strong>Downloads</strong><button data-action="page" title="Close">×</button>
+    </div>
+    <div id="items"></div>
+  </div>
+  <script src="menu.js"></script>
+</body>

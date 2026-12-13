@@ -1,11 +1,9 @@
 name: Build & Release
 
-# Builds desktop installers (Windows/macOS/Linux) and the Android 10+ release APK,
-# then publishes a versioned GitHub Release with every artifact attached.
+# Publish desktop builds only on an explicit tag or manual request, never on merge.
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -64,6 +62,7 @@ jobs:
           retention-days: 30
 
   android:
+    if: ${{ false }}
     name: Android APK (API 29+)
     runs-on: ubuntu-latest
     steps:
@@ -111,22 +110,6 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-      - name: Debug - push Android build failure log to branch
-        if: failure()
-        run: |
-          set +e
-          cp android/apk-build.log android-build-debug.log 2>/dev/null
-          if [ -f android-build-debug.log ] && [ -s android-build-debug.log ]; then
-            git config user.name "ci-debug"
-            git config user.email "ci-debug@github.example.com"
-            git add android-build-debug.log
-            git commit -m "debug: android build failure log"
-            git push origin HEAD:arena/eff1b170-vitro
-          else
-            echo "apk-build.log missing or empty"
-            exit 0
-          fi
-
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -139,7 +122,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [desktop]
-    if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

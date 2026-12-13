@@ -112,6 +112,35 @@
     };
   }
 
+  const SEARCH_ENGINES = Object.freeze({
+    Google: 'https://www.google.com/search?q=',
+    DuckDuckGo: DEFAULT_BANGS.ddg,
+    Wikipedia: DEFAULT_BANGS.w,
+  });
+
+  // Desktop only infers bangs with an explicit marker. Keep legacy resolution
+  // available for other callers, including its implicit bang aliases.
+  function browserTarget(raw, store, engine = 'Google') {
+    const text = normalizeQuery(raw);
+    if (!text) return null;
+    if (/^vitro:\/\/newtab\/?$/i.test(text)) return 'vitro://newtab/';
+    if (text.startsWith('!')) {
+      const result = resolveInput(text, mergedBangs(store));
+      if (result.kind === 'bang') return result.url;
+    } else {
+      try {
+        const explicit = /^https?:\/\//i.test(text);
+        const url = new URL(explicit ? text : 'https://' + text);
+        const host = url.hostname;
+        if (explicit || host === 'localhost' || host.startsWith('[') || host.includes('.')) {
+          return url.href;
+        }
+      } catch { /* Not a valid web address. */ }
+    }
+    const prefix = Object.prototype.hasOwnProperty.call(SEARCH_ENGINES, engine) ? SEARCH_ENGINES[engine] : SEARCH_ENGINES.Google;
+    return prefix + encodeURIComponent(text);
+  }
+
   /** Quick-launch target for a bang (homepage), or null if unknown. */
   function quickLaunchUrl(bang) {
     return QUICK_LAUNCH[normalizeBang(bang)] || null;
@@ -245,6 +274,8 @@
   /* ---------------------------------------------------------------- */
 
   return {
+    browserTarget,
+    SEARCH_ENGINES,
     DEFAULT_BANGS,
     QUICK_LAUNCH,
     DEFAULT_BLOCK_PATTERNS,
