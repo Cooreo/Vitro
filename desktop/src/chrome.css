@@ -535,3 +535,118 @@ nav button:is([data-action='reload'], [data-action='stop']) {
 .settings output:not(:empty) {
   padding: 8px 12px;
 }
+#import {
+  margin: 24px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+#import p,
+#shortcuts p {
+  margin: 0 0 14px;
+}
+#sources,
+#transfer footer {
+  display: flex;
+  gap: 10px;
+}
+#sources button,
+#transfer button {
+  width: auto;
+  padding: 0 22px;
+  border-radius: 24px;
+  height: 40px;
+  background: var(--field);
+  cursor: pointer;
+  font-weight: 600;
+}
+#sources button::after {
+  content: '→';
+  margin-left: 16px;
+  color: var(--spray);
+  font-size: 18px;
+}
+#sources button:hover,
+#transfer button:hover {
+  background: var(--hover);
+}
+#transfer {
+  width: min(500px, 92vw);
+  padding: 26px 30px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 24px;
+  max-height: 94vh;
+}
+#transfer::backdrop {
+  background: color-mix(in srgb, var(--contrast) 22%, transparent);
+}
+#transfer h2 {
+  margin: 0 0 20px;
+  letter-spacing: -0.6px;
+}
+#transfer select {
+  margin: 6px 0;
+  padding: 10px;
+}
+#transfer p {
+  margin: 12px 0;
+  line-height: 1.45;
+}
+#transfer #location {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#transfer .options {
+  margin: 10px 0;
+}
+#transfer .notice {
+  padding: 12px 14px;
+  background: var(--tint);
+  color: var(--ink);
+  border-radius: 12px;
+  font-size: 13px;
+}
+#transfer footer {
+  justify-content: end;
+  margin-top: 18px;
+}
+#transfer #start:enabled,
+#transfer #dismiss:only-child {
+  background: var(--accent);
+  color: var(--button-ink, #112739);
+}
+#transfer button[hidden] {
+  display: none;
+}
+#totals section {
+  padding: 12px 0;
+  line-height: 1.65;
+}
+#totals section + section {
+  border-top: 1px solid var(--line);
+}
+#totals small {
+  color: var(--muted);
+}
+#library summary {
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+#library details ul {
+  margin-left: 14px;
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+}
+#library li:has(> details) {
+  border: 0;
+  padding-bottom: 0;
+}
+#shortcuts ul {
+  padding: 0;
+  list-style: none;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}

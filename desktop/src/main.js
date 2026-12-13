@@ -17,6 +17,7 @@ const {
 
 const { sessionFile, preferencesFile } = require('./profile');
 const importer = require('./importer');
+const { discover } = require('./discovery');
 const downloads = require('./downloads');
 const { blocked } = require('./shield');
 const HEIGHT = 92;
@@ -292,6 +293,7 @@ function open(url, index = tabs.length, showLibrary = false) {
   });
   wc.on('did-navigate', (_, url) => {
     paintBacking(tab, url);
+    delete tab.profiles;
     delete tab.preview;
     tab.favicon = null;
     tab.color = null;
@@ -447,6 +449,58 @@ function trusted(event, ...pages) {
 }
 
 let library;
+function syncEngines() {
+  try {
+    win.webContents.send('engines', library.read().engines);
+  } catch {
+    console.warn('[import] Could not read stored engines');
+  }
+}
+ipcMain.handle('profiles', async (event) => {
+  if (!trusted(event, SETTINGS)) return [];
+  const profiles = await discover();
+  if (!trusted(event, SETTINGS)) return [];
+  active.profiles = profiles;
+  return profiles;
+});
+ipcMain.handle('import-profile', async (event, index, selected) => {
+  if (
+    !trusted(event, SETTINGS) ||
+    !Number.isInteger(index) ||
+    !Array.isArray(selected) ||
+    !selected.length ||
+    !selected.every((key) => importer.categories.includes(key))
+  )
+    return;
+  const tab = active,
+    profile = tab.profiles?.[index];
+  if (!profile || tab.importing) return;
+  tab.importing = true;
+  try {
+    // Accept an index only. Recheck the directory before reading any file.
+    const current = await discover();
+    if (!current.some((p) => p.browser === profile.browser && p.folder === profile.folder))
+      return { error: 'Profile no longer available. Reopen Settings.' };
+    const batch = await importer.scan({ ...profile, selected }, (key) => {
+      if (trusted(event, SETTINGS)) event.sender.send('import-progress', key);
+    });
+    if (!trusted(event, SETTINGS)) return;
+    const reserved = await win.webContents.executeJavaScript(
+      'Object.keys(VitroShared.mergedBangs())',
+    );
+    if (!trusted(event, SETTINGS)) return;
+    const summary = library.merge(batch, true, reserved);
+    syncEngines();
+    return { summary };
+  } catch {
+    return {
+      error:
+        'Could not finish the import. Check file permissions and disk space. Existing data was not replaced.',
+    };
+  } finally {
+    tab.importing = false;
+  }
+});
 ipcMain.handle('library', (event, clear) => {
   if (!trusted(event, SETTINGS)) return;
   if (clear) library.clear();
@@ -459,7 +513,7 @@ ipcMain.handle('preview-import', async (event, browser, selected) => {
     !importer.browsers.includes(browser) ||
     !Array.isArray(selected) ||
     !selected.length ||
-    !selected.every((key) => importer.categories.includes(key))
+    !selected.every((key) => ['bookmarks', 'history'].includes(key))
   )
     return;
   const tab = active;
@@ -471,7 +525,7 @@ ipcMain.handle('preview-import', async (event, browser, selected) => {
   });
   if (result.canceled || !trusted(event, WELCOME)) return;
   const folder = result.filePaths[0];
-  const batch = await importer.scan({ folder, browser, selected });
+  const batch = await importer.scan({ folder, browser, selected, previewOnly: true });
   if (!trusted(event, WELCOME)) return;
   tab.preview = batch;
   return { name: path.basename(folder), summary: library.merge(batch) };
@@ -550,6 +604,7 @@ app.whenReady().then(async () => {
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await win.loadFile(path.join(__dirname, 'chrome.html'));
+  syncEngines();
   const saved = prefs.values.restore ? profile.load() : { urls: [HOME], selected: 0 };
   if (saved.firstRun && !prefs.values.setupComplete) open(WELCOME);
   else for (const url of saved.urls) open(url);

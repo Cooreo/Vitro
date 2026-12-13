@@ -26,7 +26,16 @@ for (const button of document.querySelectorAll('button')) {
 }
 let current = '';
 let engine = 'Google';
+const importedEngines = new Map();
+browser.onEngines((rows) => {
+  importedEngines.clear();
+  for (const row of rows) importedEngines.set(row.keyword, row.url);
+});
 function target(text) {
+  const { bang, query } = VitroShared.parseInput(text);
+  if (importedEngines.has(bang) && !Object.hasOwn(VitroShared.mergedBangs(), bang)) {
+    return importedEngines.get(bang).replaceAll('{searchTerms}', encodeURIComponent(query));
+  }
   if (/^vitro:\/\/settings\/?$/i.test(text.trim())) return 'vitro://settings/';
   if (/^vitro:\/\/welcome\/?$/i.test(text.trim())) return 'vitro://welcome/';
   return VitroShared.browserTarget(text, undefined, engine);

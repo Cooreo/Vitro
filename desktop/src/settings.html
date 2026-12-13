@@ -31,6 +31,38 @@
       <label>Restore open tabs on startup<input type="checkbox" name="restore" /></label>
     </div>
     <output role="status"></output>
+    <section id="import">
+      <h2>Import from another browser</h2>
+      <p id="discovery">Looking for Helium and Opera GX profiles…</p>
+      <div id="sources"></div>
+    </section>
+    <dialog id="transfer" aria-labelledby="transfer-title">
+      <h2 id="transfer-title"></h2>
+      <div id="choices">
+        <label for="profile">Profile</label>
+        <select id="profile"></select>
+        <p id="location"></p>
+        <p>
+          Vitro will read the selected files and add new items only. Close the other browser for
+          best results. If it’s running, copies may be slightly out of date.
+        </p>
+        <div class="options">
+          <label>Bookmarks<input type="checkbox" value="bookmarks" checked /></label>
+          <label>History<input type="checkbox" value="history" checked /></label>
+          <label>Search engines<input type="checkbox" value="engines" checked /></label>
+        </div>
+      </div>
+      <div id="totals" role="status"></div>
+      <p class="notice">
+        Not imported: saved passwords and cookies. Use your browser’s export feature to get a CSV.
+      </p>
+      <footer><button id="dismiss">Cancel</button><button id="start">Start</button></footer>
+    </dialog>
+    <div id="shortcuts" hidden>
+      <h2>Imported search engines</h2>
+      <p>Type a shortcut followed by your search.</p>
+      <ul></ul>
+    </div>
     <a href="vitro://welcome/">Revisit setup and import links →</a>
     <div id="library">
       <h2>Imported links</h2>

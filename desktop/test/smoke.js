@@ -151,6 +151,10 @@ async function run() {
   win.setBounds({ x: 40, y: 40, width, height });
   await wait('original width', async () => (await page.executeJavaScript('innerWidth')) === width);
 
+  // Isolate discovery from the runner's profile. Only the directory is synthetic.
+  const { fixture } = require('./chromium-fixture');
+  process.env.XDG_CONFIG_HOME = path.join(app.getPath('userData'), 'config');
+  fixture(path.join(process.env.XDG_CONFIG_HOME, 'helium', 'Default'));
   // Drive the same menu and settings controls as the user, not nativeTheme directly.
   const toolbarColor = () =>
     chrome.executeJavaScript(`getComputedStyle(document.querySelector('nav')).backgroundColor`);
@@ -190,6 +194,55 @@ async function run() {
       `document.querySelector('#library li a')?.href === 'https://example.com/'`,
     ),
   );
+  await wait('auto-detected Helium', () =>
+    prefs.executeJavaScript(`!!document.querySelector('[data-browser="Helium"]')`),
+  );
+  await prefs.executeJavaScript(
+    `document.querySelector('#sources').scrollIntoView({block:'center'});true`,
+  );
+  await click(prefs, '[data-browser="Helium"]');
+  await wait('import dialog', () =>
+    prefs.executeJavaScript(`document.querySelector('#transfer').open`),
+  );
+  await delay(250);
+  await screenshot(win, views()[1], 'import-dialog');
+  await click(prefs, '#start');
+  await wait('import summary', () =>
+    prefs.executeJavaScript(
+      `document.querySelectorAll('#totals section').length===3 && document.querySelector('#dismiss').textContent==='Done'`,
+    ),
+  );
+  await delay(200);
+  await screenshot(win, views()[1], 'import-summary');
+  const summary = await prefs.executeJavaScript(
+    `Array.from(document.querySelectorAll('#totals section div'),n=>n.textContent)`,
+  );
+  assert.deepEqual(summary, [
+    '2 imported · 1 skipped · 0 failed',
+    '1 imported · 0 skipped · 0 failed',
+    '1 imported · 2 skipped · 0 failed',
+  ]);
+  await click(prefs, '#dismiss');
+  assert.ok(
+    await prefs.executeJavaScript(
+      `['Imported from Helium','Astronomy','Night sky atlas','Moon phases','Example'].every(t=>document.querySelector('#library ul').textContent.includes(t))`,
+    ),
+  );
+  assert.ok(
+    await prefs.executeJavaScript(
+      `(()=>{const el=document.querySelector('#category');el.value='history';el.dispatchEvent(new Event('change'));return document.querySelector('#library ul').textContent.includes('Star chart') && document.querySelector('#library ul').textContent.includes('Visits: 7');})()`,
+    ),
+  );
+  assert.equal(
+    await chrome.executeJavaScript(`target('!sky night skies')`),
+    'https://sky.example/search?q=night%20skies&lang=en',
+  );
+  console.log(
+    'PASS detected Helium fixture, nested bookmarks, visit metadata, existing items and !sky:',
+    summary.join('; '),
+  );
+  await prefs.executeJavaScript(`window.scrollTo(0,0);true`);
+  await delay(100);
   for (const still of [true, false]) {
     await click(prefs, '[name=motion]');
     await wait('motion preference', () =>
