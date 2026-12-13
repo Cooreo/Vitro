@@ -25,7 +25,9 @@ settings.onChange((values) => {
 });
 async function save(key, value) {
   const saved = await settings.set(key, value);
-  error.textContent = saved ? '' : 'Could not save your preferences. Check disk space and try again.';
+  error.textContent = saved
+    ? ''
+    : 'Could not save your preferences. Check disk space and try again.';
   return saved;
 }
 for (const radio of document.querySelectorAll('[type=radio]')) {
@@ -99,7 +101,8 @@ confirmButton.onclick = () =>
     const result = await settings.confirmImport();
     if (result) {
       report(result, 'imported');
-      summary.textContent += '\nSaved in Menu → Imported links. Sign in on each site to access your account.';
+      summary.textContent +=
+        '\nSaved in Menu → Imported links. Sign in on each site to access your account.';
       confirmButton.hidden = true;
     }
   });

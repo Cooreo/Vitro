@@ -48,13 +48,18 @@ function tintChrome(rgb) {
   root.style.setProperty('--page-color', `rgb(${rgb.join(',')})`);
 }
 browser.onState((state) => {
+  motionEnabled = state.motion;
+  document.documentElement.classList.toggle('still', !motionEnabled);
+  if (!motionEnabled) stopMotion();
   tintChrome(state.pageColor);
   renderTabs(state);
   engine = state.engine;
   input.placeholder = `Search ${engine} or type a URL`;
   current = state.url;
   if (document.activeElement !== input) input.value = current;
-  document.querySelector('form span').innerHTML = icon(current.startsWith('https:') ? 'lock' : 'globe');
+  document.querySelector('form span').innerHTML = icon(
+    current.startsWith('https:') ? 'lock' : 'globe',
+  );
   buttons.back.disabled = !state.back;
   buttons.forward.disabled = !state.forward;
   const action = state.loading ? 'stop' : 'reload';
@@ -120,7 +125,7 @@ browser.onReload(() => {
   void button.offsetWidth;
   button.classList.add('pop');
 });
-buttons.reload.addEventListener('animationend', event => {
+buttons.reload.addEventListener('animationend', (event) => {
   if (event.animationName === 'bubble-pop') buttons.reload.classList.remove('pop');
 });
 let motionEnabled = true;
@@ -137,8 +142,12 @@ function slide(node, from, duration) {
   };
 }
 reduceMotion.addEventListener('change', () => {
-  if (reduceMotion.matches) for (const animation of moving.values()) animation.cancel();
+  if (reduceMotion.matches) stopMotion();
 });
+function stopMotion() {
+  buttons.reload.classList.remove('pop');
+  for (const animation of moving.values()) animation.cancel();
+}
 function slots() {
   return new Map(
     [...strip.children, buttons.new].map((node) => [
@@ -164,7 +173,8 @@ function settleTabs(before) {
 function renderTabs(state) {
   const old = strip.querySelector('[aria-selected=true]');
   const nodes = new Map([...strip.children].map((node) => [Number(node.dataset.id), node]));
-  const animate = !state.restoring && !reduceMotion.matches && nodes.size !== state.tabs.length;
+  const animate =
+    motionEnabled && !state.restoring && !reduceMotion.matches && nodes.size !== state.tabs.length;
   const before = animate && slots();
   state.tabs.forEach(({ id, title, favicon }, index) => {
     const node = nodes.get(id) || tabNode(id);

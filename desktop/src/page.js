@@ -10,7 +10,7 @@ if (process.isMainFrame && ['vitro://welcome/', 'vitro://settings/'].includes(lo
   contextBridge.exposeInMainWorld('settings', {
     preview: (browser, selected) => ipcRenderer.invoke('preview-import', browser, selected),
     confirmImport: () => ipcRenderer.invoke('confirm-import'),
-    onLibrary: callback => ipcRenderer.on('show-library', () => callback()),
+    onLibrary: (callback) => ipcRenderer.on('show-library', () => callback()),
     library: (clear = false) => ipcRenderer.invoke('library', clear),
     onChange: (callback) => ipcRenderer.on('preferences', (_, values) => callback(values)),
     set: (key, value) => ipcRenderer.invoke('preference', key, value),

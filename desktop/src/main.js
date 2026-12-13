@@ -91,7 +91,8 @@ function shortcuts(wc) {
     if (key.key === 'F5') action = 'reload';
     else if (key.control && key.key === 'Tab') action = key.shift ? 'previous' : 'next';
     else if (mod && key.shift && letter === 't') action = 'reopen';
-    else if (mod && !key.shift) action = { t: 'new', w: 'close', l: 'address', r: 'reload' }[letter];
+    else if (mod && !key.shift)
+      action = { t: 'new', w: 'close', l: 'address', r: 'reload' }[letter];
     if (mod && !key.shift && letter === 'f') action = 'find';
     if (mod && !key.shift && letter === 'j') action = 'downloads';
     if (mod && ['=', '+', '-', '0'].includes(letter)) {
@@ -109,8 +110,12 @@ function shortcuts(wc) {
 
 // Native views are opaque before Chromium has parsed any CSS. Keep these
 // backing colors in sync with --paper and --surface in the internal pages.
-function paper() { return nativeTheme.shouldUseDarkColors ? '#13191f' : '#f5f7f8'; }
-function surface() { return nativeTheme.shouldUseDarkColors ? '#1d252e' : '#ffffff'; }
+function paper() {
+  return nativeTheme.shouldUseDarkColors ? '#13191f' : '#f5f7f8';
+}
+function surface() {
+  return nativeTheme.shouldUseDarkColors ? '#1d252e' : '#ffffff';
+}
 function paintBacking(tab, url) {
   if (url === HOME || url === WELCOME) tab.view.setBackgroundColor(paper());
   else tab.view.setBackgroundColor(url === SETTINGS ? surface() : '#ffffff');
@@ -165,23 +170,34 @@ function layout() {
   const { width, height } = win.contentView.getBounds();
   if (menu) {
     const [w, h] = panelSizes[panel];
-    menu.setBounds({ x: width - w - 10, y: HEIGHT, width: w, height: Math.min(h, height - HEIGHT) });
+    menu.setBounds({
+      x: width - w - 10,
+      y: HEIGHT,
+      width: w,
+      height: Math.min(h, height - HEIGHT),
+    });
   }
   for (const tab of tabs)
     tab.view.setBounds({ x: 0, y: HEIGHT, width, height: Math.max(1, height - HEIGHT) });
+}
+
+function saveSession() {
+  if (prefs.values.restore) profile.save(tabs, active);
+  else profile.clear();
 }
 
 function publish() {
   if (!win || win.isDestroyed() || closing || !active) return;
   if (!restoring) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => profile.save(tabs, active), 500);
+    if (prefs.values.restore) saveTimer = setTimeout(saveSession, 500);
   }
   const { wc } = active;
   win.webContents.send('state', {
     engine: prefs.values.engine,
     restoring,
-    pageColor: active.color,
+    motion: prefs.values.motion,
+    pageColor: prefs.values.tint ? active.color : null,
     active: wc.id,
     tabs: tabs.map((tab) => ({
       id: tab.wc.id,
@@ -197,7 +213,8 @@ function publish() {
 }
 
 function updateMotion() {
-  const enabled = win.isVisible() && win.isFocused() && !win.isMinimized();
+  const enabled =
+    prefs.values.animateHome && win.isVisible() && win.isFocused() && !win.isMinimized();
   for (const tab of tabs) {
     if (tab.wc.getURL() === HOME) tab.wc.send('motion', enabled && tab === active);
   }
@@ -248,13 +265,14 @@ function open(url, index = tabs.length, showLibrary = false) {
   view.setVisible(false);
   paintBacking(tab, url);
   // Keep the themed backing visible instead of the empty about:blank document.
-  if (tab.pendingHome) wc.once('did-stop-loading', () => {
-    tab.pendingHome = false;
-    if (tab !== active || closing) return;
-    view.setVisible(true);
-    if (!tab.editingAddress && !menu) wc.focus();
-    updateMotion();
-  });
+  if (tab.pendingHome)
+    wc.once('did-stop-loading', () => {
+      tab.pendingHome = false;
+      if (tab !== active || closing) return;
+      view.setVisible(true);
+      if (!tab.editingAddress && !menu) wc.focus();
+      updateMotion();
+    });
   wc.on('found-in-page', (_, result) => {
     if (menu && panel === 'find' && tab === active && result.finalUpdate) {
       menu.webContents.send('matches', `${result.activeMatchOrdinal}/${result.matches}`);
@@ -395,7 +413,12 @@ function command(action, value) {
 
 ipcMain.on('page-color', (event, url, rgb) => {
   const tab = tabs.find((item) => item.wc === event.sender);
-  if (!tab || event.senderFrame !== tab.wc.mainFrame || tab.wc.getURL() !== url || !/^https?:/.test(url))
+  if (
+    !tab ||
+    event.senderFrame !== tab.wc.mainFrame ||
+    tab.wc.getURL() !== url ||
+    !/^https?:/.test(url)
+  )
     return;
   if (
     rgb !== null &&
@@ -463,8 +486,10 @@ ipcMain.handle('confirm-import', (event) => {
 ipcMain.handle('preference', (event, key, value) => {
   if (!trusted(event, SETTINGS, WELCOME)) return false;
   const saved = prefs.set(key, value);
+  if (saved && key === 'restore' && !value) profile.clear();
   nativeTheme.themeSource = prefs.values.theme;
   for (const tab of tabs) sendPreferences(tab.wc);
+  updateMotion();
   publish();
   return saved;
 });
@@ -500,7 +525,9 @@ app.whenReady().then(async () => {
     callback({ cancel: blocked(details) }),
   );
   Menu.setApplicationMenu(null);
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
+    callback(false),
+  );
   session.defaultSession.setPermissionCheckHandler(() => false);
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
@@ -523,14 +550,20 @@ app.whenReady().then(async () => {
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await win.loadFile(path.join(__dirname, 'chrome.html'));
-  const saved = profile.load();
+  const saved = prefs.values.restore ? profile.load() : { urls: [HOME], selected: 0 };
   if (saved.firstRun && !prefs.values.setupComplete) open(WELCOME);
   else for (const url of saved.urls) open(url);
   select(tabs[saved.selected] || tabs[0]);
   restoring = false;
   // On X11 the native resize can precede the final content view bounds.
   win.contentView.on('bounds-changed', layout);
-  for (const event of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
+  for (const event of [
+    'resize',
+    'maximize',
+    'unmaximize',
+    'enter-full-screen',
+    'leave-full-screen',
+  ]) {
     win.on(event, () => {
       layout();
       publish();
@@ -540,7 +573,7 @@ app.whenReady().then(async () => {
   win.on('close', () => {
     hideMenu();
     clearTimeout(saveTimer);
-    profile.save(tabs, active);
+    saveSession();
   });
   win.on('closed', () => {
     closing = true;

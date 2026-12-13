@@ -19,6 +19,8 @@ test('tab profile round trip keeps selected order but refuses unsafe schemes', (
     urls: ['https://example.com/', home, home],
     selected: 1,
   });
+  sessionFile(dir, home).clear();
+  assert.equal(sessionFile(dir, home).load().firstRun, true);
 });
 
 test('network rules block third-party ad scripts, not visited pages or lookalikes', () => {
@@ -37,11 +39,24 @@ test('preferences default to system and Google, persist valid choices and reject
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vitro-prefs-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const prefs = preferencesFile(dir);
-  assert.deepEqual(prefs.values, { theme: 'system', engine: 'Google' });
+  const defaults = { tint: true, motion: true, animateHome: true, restore: true };
+  assert.deepEqual(prefs.values, { theme: 'system', engine: 'Google', ...defaults });
+  for (const key of Object.keys(defaults)) {
+    assert.ok(prefs.set(key, false));
+    assert.equal(prefs.set(key, 'false'), false);
+    assert.equal(preferencesFile(dir).values[key], false);
+  }
   assert.ok(prefs.set('theme', 'dark'));
   assert.ok(prefs.set('engine', 'Wikipedia'));
   assert.equal(prefs.set('engine', 'invalid'), false);
-  assert.deepEqual(preferencesFile(dir).values, { theme: 'dark', engine: 'Wikipedia' });
+  assert.deepEqual(preferencesFile(dir).values, {
+    theme: 'dark',
+    engine: 'Wikipedia',
+    tint: false,
+    motion: false,
+    animateHome: false,
+    restore: false,
+  });
 });
 
 test('Chromium and Firefox imports use a read-only preview and deduplicate each collection', async (t) => {

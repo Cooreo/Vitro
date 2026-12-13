@@ -61,10 +61,17 @@ const glyphs = {
   find: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
   downloads: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   library: 'M6 4h12v17l-6-4-6 4z',
-  settings: 'M3 8h4m4 0h10M3 16h10m4 0h4M7 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  settings:
+    'M3 8h4m4 0h10M3 16h10m4 0h4M7 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
 };
 for (const button of document.querySelectorAll('#menu > button')) {
-  button.insertAdjacentHTML('afterbegin', `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[button.dataset.action]}"/></svg>`);
+  button.insertAdjacentHTML(
+    'afterbegin',
+    `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[button.dataset.action]}"/></svg>`,
+  );
   const key = button.querySelector('kbd');
-  if (key) key.textContent = browser.mac ? '⌘' + key.textContent.replace('Shift+', '⇧') : 'Ctrl+' + key.textContent;
+  if (key)
+    key.textContent = browser.mac
+      ? '⌘' + key.textContent.replace('Shift+', '⇧')
+      : 'Ctrl+' + key.textContent;
 }

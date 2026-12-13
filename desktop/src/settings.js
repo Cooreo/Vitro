@@ -1,13 +1,18 @@
 'use strict';
 const output = document.querySelector('output');
-settings.onChange(({ theme, engine }) => {
+settings.onChange((values) => {
+  const { theme, engine } = values;
+  for (const box of document.querySelectorAll('[type=checkbox]')) box.checked = values[box.name];
   for (const radio of document.querySelectorAll('input[type=radio]'))
     radio.checked = radio.value === theme;
   document.querySelector('select').value = engine;
 });
 document.addEventListener('change', async ({ target }) => {
   if (!target.name) return;
-  const ok = await settings.set(target.name, target.value);
+  const ok = await settings.set(
+    target.name,
+    target.type === 'checkbox' ? target.checked : target.value,
+  );
   output.textContent = ok ? 'Saved' : 'Could not save settings';
 });
 
@@ -17,15 +22,16 @@ const category = library.querySelector('select');
 const more = library.querySelector('#more');
 let links;
 function showLibrary() {
-  library.scrollIntoView({block: 'start'});
-  query.focus({preventScroll:true});
+  library.scrollIntoView({ block: 'start' });
+  query.focus({ preventScroll: true });
 }
 settings.onLibrary(showLibrary);
 function counts() {
-  const {bookmarks,history} = links;
-  library.querySelector('#counts').textContent = bookmarks.length || history.length
-    ? `Bookmarks: ${bookmarks.length} · History: ${history.length} · Links only, not signed-in accounts.`
-    : 'No links imported yet. Use setup to choose bookmarks or history.';
+  const { bookmarks, history } = links;
+  library.querySelector('#counts').textContent =
+    bookmarks.length || history.length
+      ? `Bookmarks: ${bookmarks.length} · History: ${history.length} · Links only, not signed-in accounts.`
+      : 'No links imported yet. Use setup to choose bookmarks or history.';
   library.querySelector('#clear').hidden = !bookmarks.length && !history.length;
 }
 function render(limit = 50) {
@@ -61,7 +67,8 @@ settings
     output.textContent = 'Could not read imported links.';
   });
 library.querySelector('#clear').onclick = async () => {
-  if (!confirm('Remove all imported links from Vitro? Your original browser is unaffected.')) return;
+  if (!confirm('Remove all imported links from Vitro? Your original browser is unaffected.'))
+    return;
   try {
     links = await settings.library(true);
     counts();

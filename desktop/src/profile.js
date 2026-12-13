@@ -5,7 +5,9 @@ const path = require('node:path');
 function sessionFile(directory, home) {
   const file = path.join(directory, 'tabs.json');
   const safe = (url) =>
-    url === 'vitro://settings/' || (typeof url === 'string' && /^https?:\/\//i.test(url)) ? url : home;
+    url === 'vitro://settings/' || (typeof url === 'string' && /^https?:\/\//i.test(url))
+      ? url
+      : home;
   function load() {
     try {
       const { urls, selected } = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -28,7 +30,14 @@ function sessionFile(directory, home) {
       console.warn('Could not save tabs:', error.message);
     }
   }
-  return { load, save };
+  function clear() {
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (error) {
+      console.warn('Could not remove saved tabs:', error.message);
+    }
+  }
+  return { load, save, clear };
 }
 module.exports = { sessionFile };
 
@@ -36,10 +45,21 @@ function preferencesFile(directory) {
   const file = path.join(directory, 'settings.json');
   const choices = {
     setupComplete: [true],
+    tint: [true, false],
+    motion: [true, false],
+    animateHome: [true, false],
+    restore: [true, false],
     theme: ['system', 'light', 'dark'],
     engine: ['Google', 'DuckDuckGo', 'Wikipedia'],
   };
-  const values = { theme: 'system', engine: 'Google' };
+  const values = {
+    theme: 'system',
+    engine: 'Google',
+    tint: true,
+    motion: true,
+    animateHome: true,
+    restore: true,
+  };
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const key of Object.keys(choices)) {

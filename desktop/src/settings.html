@@ -15,7 +15,11 @@
       <label><input type="radio" name="theme" value="light" />Light</label>
       <label><input type="radio" name="theme" value="dark" />Dark</label>
     </fieldset>
-    <p>Tabs and the toolbar follow the page color when available.</p>
+    <div class="options">
+      <label>Match tabs and toolbar to the page<input type="checkbox" name="tint" /></label>
+      <label>Animate tabs, refresh and color changes<input type="checkbox" name="motion" /></label>
+      <label>Animate the New Tab droplet<input type="checkbox" name="animateHome" /></label>
+    </div>
     <label for="engine">Search engine</label>
     <select id="engine" name="engine">
       <option>Google</option>
@@ -23,6 +27,9 @@
       <option>Wikipedia</option>
     </select>
     <p>Used by the address bar and new tabs. Explicit bangs still take priority.</p>
+    <div class="options">
+      <label>Restore open tabs on startup<input type="checkbox" name="restore" /></label>
+    </div>
     <output role="status"></output>
     <a href="vitro://welcome/">Revisit setup and import links →</a>
     <div id="library">

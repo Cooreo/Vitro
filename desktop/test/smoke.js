@@ -164,6 +164,9 @@ async function run() {
         `document.querySelector('[data-action=settings]').offsetWidth > 0`,
       )),
   );
+  await delay(180);
+  const menuImage = await options.capturePage();
+  fs.writeFileSync(path.resolve(__dirname, '../../docs/screenshots/menu.png'), menuImage.toPNG());
   await click(options, '[data-action=settings]');
   const prefs = await wait('settings page', () => {
     const wc = views()[1]?.webContents;
@@ -181,6 +184,30 @@ async function run() {
   await wait('dark new tab', () =>
     page.executeJavaScript(`getComputedStyle(document.body).backgroundColor === 'rgb(19, 25, 31)'`),
   );
+  await screenshot(win, views()[1], 'settings');
+  await wait('saved bookmark in settings', () =>
+    prefs.executeJavaScript(
+      `document.querySelector('#library li a')?.href === 'https://example.com/'`,
+    ),
+  );
+  for (const still of [true, false]) {
+    await click(prefs, '[name=motion]');
+    await wait('motion preference', () =>
+      chrome.executeJavaScript(`document.documentElement.classList.contains('still') === ${still}`),
+    );
+  }
+  key(prefs, 'T', ['control']);
+  const darkView = await wait('new dark tab', () => views()[2]);
+  await wait('dark tab visible', () => darkView.getVisible() && ready(darkView.webContents));
+  assert.equal(
+    await darkView.webContents.executeJavaScript(
+      `getComputedStyle(document.documentElement).backgroundColor`,
+    ),
+    'rgb(19, 25, 31)',
+  );
+  key(darkView.webContents, 'W', ['control']);
+  await wait('return to preferences', () => prefs.isFocused());
+  console.log('PASS menu, saved bookmark, motion switch and dark New Tab background');
   const engineChoice = (name) =>
     prefs.executeJavaScript(`(() => {
     const select = document.querySelector('select');
@@ -209,7 +236,11 @@ async function run() {
     if (req.url === '/') hits++;
     res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
     const query = new URL(req.url, 'http://localhost').searchParams.get('q');
-    const articles = ['Night skies in the mountains', 'A field guide to night skies', 'The winter sun'];
+    const articles = [
+      'Night skies in the mountains',
+      'A field guide to night skies',
+      'The winter sun',
+    ];
     const matches = articles.filter((title) => title.toLowerCase().includes(query));
     const title = query ? 'Local search results' : 'Vitro local test';
     res.end(`<!doctype html><title>${title}</title>
@@ -224,7 +255,9 @@ async function run() {
   const url = `http://127.0.0.1:${server.address().port}/`;
   await click(page, 'input');
   key(page, 'k');
-  await wait('k typed', () => page.executeJavaScript('document.querySelector("input").value === "k"'));
+  await wait('k typed', () =>
+    page.executeJavaScript('document.querySelector("input").value === "k"'),
+  );
   key(page, 'Backspace');
   await wait('cleared input', () =>
     page.executeJavaScript('document.querySelector("input").value === ""'),
@@ -242,10 +275,18 @@ async function run() {
   await click(chrome, '[data-action=forward]');
   await wait('forward', loaded);
   await wait('forward disabled at history end', forwardDisabled);
+  await chrome.executeJavaScript(`document.addEventListener('animationstart', e => {
+    if (e.animationName === 'bubble-pop') window.didPop = true;
+  }); true`);
   const before = hits;
   await click(chrome, '[data-action=reload]');
   await wait('reload', () => hits > before && loaded());
-  console.log('PASS toolbar mouse clicks: back, forward, reload');
+  await wait('refresh bubble', () =>
+    chrome.executeJavaScript(
+      `!!window.didPop || matchMedia('(prefers-reduced-motion: reduce)').matches`,
+    ),
+  );
+  console.log('PASS toolbar mouse clicks: back, forward, reload and bubble or reduced motion');
   await wait(
     'theme fallback for unstyled page',
     async () => (await toolbarColor()) === 'rgb(255, 255, 255)',
