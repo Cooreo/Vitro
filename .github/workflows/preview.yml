@@ -104,21 +104,3 @@ jobs:
           name: Android-preview-screen
           path: docs/screenshots/android-*.png
           if-no-files-found: ignore
-  capture-review:
-    needs: android-smoke
-    if: github.ref == 'refs/heads/arena/7f78ab61-vitro'
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: Android-preview-screen
-          path: docs/screenshots
-      - run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs/screenshots/android-{header,overflow}.png
-          git commit -m 'Save API 35 emulator captures of the header and overflow menu'
-          git push origin HEAD:arena/7f78ab61-vitro
