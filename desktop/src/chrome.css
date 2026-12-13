@@ -1,6 +1,8 @@
 :root {
   color-scheme: light dark;
   --paper: light-dark(#f5f7f8, #13191f);
+  --scrim: #0c172763;
+  --button-ink: #112739;
   --strip: light-dark(#e8edf1, #12181e);
   --surface: light-dark(#fff, #1d252e);
   --field: light-dark(#f1f4f6, #303b47);
@@ -117,7 +119,7 @@ input {
 input::placeholder {
   color: var(--muted);
 }
-section {
+[role='tablist'] {
   position: relative;
   display: flex;
   gap: 4px;
@@ -579,7 +581,7 @@ nav button:is([data-action='reload'], [data-action='stop']) {
   max-height: 94vh;
 }
 #transfer::backdrop {
-  background: color-mix(in srgb, var(--contrast) 22%, transparent);
+  background: var(--scrim);
 }
 #transfer h2 {
   margin: 0 0 20px;
@@ -613,15 +615,15 @@ nav button:is([data-action='reload'], [data-action='stop']) {
   margin-top: 18px;
 }
 #transfer #start:enabled,
-#transfer #dismiss:only-child {
+#transfer #dismiss:enabled:has(+ #start[hidden]) {
   background: var(--accent);
-  color: var(--button-ink, #112739);
+  color: var(--button-ink);
 }
 #transfer button[hidden] {
   display: none;
 }
 #totals section {
-  padding: 12px 0;
+  padding: 10px 0;
   line-height: 1.65;
 }
 #totals section + section {

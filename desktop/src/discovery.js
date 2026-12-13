@@ -41,7 +41,7 @@ async function discover(roots = defaultRoots()) {
   for (const root of new Set(roots)) {
     for (const { name } of await directories(root)) {
       const folder = path.join(root, name);
-      if (/^(helium|net\.imput\.helium|app\.helium\.He|imput\.helium)$/i.test(name))
+      if (/^(helium|net\.imput\.helium|imput\.helium)$/i.test(name))
         await inspect('Helium', folder);
       if (/^(Opera GX Stable|opera-gx|com\.operasoftware\.operagx)$/i.test(name))
         await inspect('Opera GX', folder);

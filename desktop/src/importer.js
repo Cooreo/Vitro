@@ -79,9 +79,13 @@ function* records({ folder, browser }, key, temp) {
         .prepare('PRAGMA table_info(keywords)')
         .all()
         .map((c) => c.name);
-      const optional = ['prepopulate_id', 'short_name', 'post_params', 'starter_pack_id'].filter(
-        (c) => columns.includes(c),
-      );
+      const optional = [
+        'prepopulate_id',
+        'short_name',
+        'post_params',
+        'search_url_post_params',
+        'starter_pack_id',
+      ].filter((c) => columns.includes(c));
       query = `SELECT keyword,url${optional.map((c) => ',' + c).join('')} FROM keywords`;
     }
     const statement = db.prepare(query);
@@ -119,7 +123,8 @@ function engine(row) {
     keyword in DEFAULT_BANGS ||
     Number(row.prepopulate_id || 0) ||
     Number(row.starter_pack_id || 0) ||
-    row.post_params
+    row.post_params ||
+    row.search_url_post_params
   )
     return null;
   const url = String(row.url || '').replaceAll('%s', '{searchTerms}');

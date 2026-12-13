@@ -155,6 +155,8 @@ async function run() {
   const { fixture } = require('./chromium-fixture');
   process.env.XDG_CONFIG_HOME = path.join(app.getPath('userData'), 'config');
   fixture(path.join(process.env.XDG_CONFIG_HOME, 'helium', 'Default'));
+  const gx = fixture(path.join(process.env.XDG_CONFIG_HOME, 'opera-gx'));
+  fs.rmSync(path.join(gx, 'Web Data'));
   // Drive the same menu and settings controls as the user, not nativeTheme directly.
   const toolbarColor = () =>
     chrome.executeJavaScript(`getComputedStyle(document.querySelector('nav')).backgroundColor`);
@@ -240,6 +242,30 @@ async function run() {
   console.log(
     'PASS detected Helium fixture, nested bookmarks, visit metadata, existing items and !sky:',
     summary.join('; '),
+  );
+  await prefs.executeJavaScript(
+    `document.querySelector('#sources').scrollIntoView({block:'center'});true`,
+  );
+  await click(prefs, '[data-browser="Opera GX"]');
+  await wait('Opera GX dialog', () =>
+    prefs.executeJavaScript(`document.querySelector('#transfer').open`),
+  );
+  await click(prefs, '#transfer [value=history]');
+  await click(prefs, '#start');
+  await wait('Opera GX summary', () =>
+    prefs.executeJavaScript(`document.querySelector('#dismiss').textContent==='Done'`),
+  );
+  const gxSummary = await prefs.executeJavaScript(`document.querySelector('#totals').textContent`);
+  assert.match(gxSummary, /0 imported · 3 skipped · 0 failed/);
+  assert.match(gxSummary, /1 failedFile not found/);
+  assert.doesNotMatch(gxSummary, /History/);
+  await click(prefs, '#dismiss');
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(filePath, 'utf8')).engines.map((row) => row.keyword),
+    ['sky'],
+  );
+  console.log(
+    'PASS Opera GX fixture: 3 duplicates skipped, history unchecked, missing Web Data reported; Helium shortcut retained',
   );
   await prefs.executeJavaScript(`window.scrollTo(0,0);true`);
   await delay(100);
