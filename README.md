@@ -22,7 +22,21 @@ The window has a horizontal tab strip and a navigation toolbar above the page. T
 
 New desktop profiles open `vitro://welcome` for theme, search engine, and optional link import. Choose **Skip setup** to start browsing. Existing sessions open normally. To revisit the wizard, use **Menu → Settings → Revisit setup and import links**. The bubble icon at the right of the toolbar opens the [menu](docs/screenshots/menu.png). Refresh gives a short pop on the icon itself. Tab and refresh animations respect reduced motion.
 
-To import, locate the source profile directory from Chrome or Helium’s version page, Opera’s about page, or Firefox’s `about:profiles` (Root Directory). Close that browser, select bookmarks and/or history, and choose the folder for **one profile**, not its parent. Vitro previews up to 5,000 entries per category, excludes non-web and embedded-credential URLs, and deduplicates by URL within each category. **Import selected links** saves flat lists of titles and addresses in the local profile’s `imported.json`. No passwords, cookies, folder hierarchy, or visit times are imported. You still need to sign in on each site in Vitro. **Menu → Imported links** shows the totals and lets you search, open, or clear saved links.
+### Import from another browser
+
+Open **Settings → Import from another browser**. Vitro checks for Helium first and Opera GX second. Only browsers with a detected profile appear. Select the browser, check the profile path, choose the data types and press **Start**. Close the source browser first if possible. Vitro never closes it for you. Temporary copies of active databases can be locked, stale or incomplete, including recent writes still in a journal.
+
+- Windows: checks `%LOCALAPPDATA%` and `%APPDATA%` for Helium (`Default` and `Profile N`, including under `User Data`) and `Opera Software\Opera GX Stable` (direct, `Default`, numbered and side profiles).
+- macOS: checks `~/Library/Application Support/`. Linux: checks `$XDG_CONFIG_HOME` and `~/.config/`. A profile must contain a regular `Bookmarks` file. These are search locations, not proof of an install.
+- **Bookmarks** retain their folder paths under **Imported from Helium** or **Imported from Opera GX**. **History** keeps visit counts and UTC timestamps displayed in local time. Use **Menu → Imported links** to browse, search or clear these lists. Duplicate web addresses within each collection and links containing embedded credentials are skipped.
+- **Search engines** become explicit `!keyword search terms` shortcuts in the address bar and New Tab search. Supported templates are HTTP(S) GET URLs with `{searchTerms}` or `%s` outside the origin. Existing shortcuts, preinstalled engines and unsupported templates are skipped. Your default search engine doesn't change. Clearing links does not remove shortcuts.
+- Source files are read only. Vitro reads `Bookmarks` JSON and opens temporary copies of `History` and `Web Data`, then closes and removes those copies. An unreadable or incompatible file does not block the other selections. Vitro saves new records in its local `imported.json` alongside existing entries. Import diagnostics report categories, counts and errors, not URLs or titles.
+
+**Not imported: saved passwords and cookies. Use your browser's export feature to get a CSV.** See [Chromium-based Chrome password export instructions](https://support.google.com/chrome/answer/95606?hl=en&co=GENIE.Platform%3DDesktop). A password CSV is unencrypted and does not transfer cookies or sign-in sessions. Vitro does not import it. Sign in on each site again.
+
+[Import dialog](docs/screenshots/import-dialog.png) · [Summary](docs/screenshots/import-summary.png) — captured with synthetic Helium data.
+
+The separate **Revisit setup and import links** wizard still supports manual profile selection for Chrome, Helium, Opera and Firefox. It previews up to 5,000 entries per link category; use the Settings import above for search engines.
 
 Open **Menu → Settings** or enter `vitro://settings` to choose System (default), Light, or Dark and pick Google, DuckDuckGo, or Wikipedia. [Settings](docs/screenshots/settings.png) also lets you toggle page colors, interface animations, New Tab droplet motion and startup tab restoration separately. These choices are saved in the desktop profile. The tab strip and toolbar use an opaque page background when available, then a matching theme-color meta tag, then the selected theme. Menus and internal pages use the selected theme.
 
