@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('browser', {
   onPanel: (callback) => ipcRenderer.on('panel', (_, data) => callback(data)),
   onMatches: (callback) => ipcRenderer.on('matches', (_, text) => callback(text)),
   onState: (callback) => ipcRenderer.on('state', (_, state) => callback(state)),
+  onReload: callback => ipcRenderer.on('reload-effect', () => callback()),
   onAddress: (callback) => ipcRenderer.on('address', () => callback()),
 });

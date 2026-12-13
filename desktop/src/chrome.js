@@ -59,7 +59,7 @@ browser.onState((state) => {
   buttons.forward.disabled = !state.forward;
   const action = state.loading ? 'stop' : 'reload';
   buttons.reload.dataset.action = action;
-  buttons.reload.innerHTML = icon(action);
+  buttons.reload.querySelector('path').setAttribute('d', paths[action]);
   buttons.reload.title = state.loading ? 'Stop' : 'Reload';
   buttons.maximize.title = state.maximized ? 'Restore' : 'Maximize';
 });
@@ -113,6 +113,17 @@ function tabNode(id) {
 // Animate only structural changes. Title, favicon and loading updates must
 // not interrupt a tab that is already settling into its slot.
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+browser.onReload(() => {
+  if (reduceMotion.matches || !motionEnabled) return;
+  const button = buttons.reload;
+  button.classList.remove('pop');
+  void button.offsetWidth;
+  button.classList.add('pop');
+});
+buttons.reload.addEventListener('animationend', event => {
+  if (event.animationName === 'bubble-pop') buttons.reload.classList.remove('pop');
+});
+let motionEnabled = true;
 const moving = new Map();
 function slide(node, from, duration) {
   moving.get(node)?.cancel();

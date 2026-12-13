@@ -367,6 +367,7 @@ function command(action, value) {
       if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
       break;
     case 'reload':
+      win.webContents.send('reload-effect');
       wc.reload();
       break;
     case 'stop':

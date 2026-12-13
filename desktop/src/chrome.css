@@ -359,3 +359,22 @@ kbd {margin-left:auto; font:12px system-ui; color:var(--muted)}
 .zoom button { background:var(--surface); border-radius:22px; justify-content:center; font-size:17px; width:34px; height:34px; }
 .zoom [data-action='smaller'] {margin-left:auto;}
 .zoom [data-action='reset'] {width:64px;font-size:13px;}
+nav button:is([data-action='reload'],[data-action='stop']) { position:relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .pop svg {animation:bubble-pop 420ms cubic-bezier(.2,.7,.2,1);}
+  .pop::before, .pop::after { content:''; position:absolute; inset:0; pointer-events:none; border-radius:50%; }
+  .pop::before {border:2px solid var(--accent); animation:ripple 350ms ease-out both;}
+  .pop::after {inset:15px; box-shadow: 0 -16px var(--spray), 14px -9px var(--peach), 15px 8px var(--accent), -2px 16px var(--peach), -15px 6px var(--spray), -13px -11px var(--accent);animation:ripple 280ms 90ms ease-out both;}
+  @keyframes bubble-pop {
+    0% {transform:scale(1)}
+    18% {transform:scale(.68) rotate(-24deg)}
+    46% {transform:scale(1.24) rotate(12deg);color:var(--spray)}
+    72% {transform:scale(.94)}
+    100% {transform:scale(1)}
+  }
+  @keyframes ripple {
+    0% {opacity:0; transform:scale(.36)}
+    32% {opacity:1;}
+    100% {opacity:0; transform:scale(1.18)}
+  }
+}
