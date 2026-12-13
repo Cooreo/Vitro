@@ -4,7 +4,8 @@ const path = require('node:path');
 
 function sessionFile(directory, home) {
   const file = path.join(directory, 'tabs.json');
-  const safe = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : home);
+  const safe = (url) =>
+    url === 'vitro://settings/' || (typeof url === 'string' && /^https?:\/\//i.test(url)) ? url : home;
   function load() {
     try {
       const { urls, selected } = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -30,3 +31,31 @@ function sessionFile(directory, home) {
   return { load, save };
 }
 module.exports = { sessionFile };
+
+function preferencesFile(directory) {
+  const file = path.join(directory, 'settings.json');
+  const choices = { theme: ['system', 'light', 'dark'], engine: ['Google', 'DuckDuckGo', 'Wikipedia'] };
+  const values = { theme: 'system', engine: 'Google' };
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const key of Object.keys(choices)) {
+      if (choices[key].includes(saved?.[key])) values[key] = saved[key];
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('Could not read preferences:', error.message);
+  }
+  function set(key, value) {
+    if (!Object.hasOwn(choices, key) || !choices[key].includes(value)) return false;
+    try {
+      fs.writeFileSync(file + '.tmp', JSON.stringify({ ...values, [key]: value }), { mode: 0o600 });
+      fs.renameSync(file + '.tmp', file);
+      values[key] = value;
+      return true;
+    } catch (error) {
+      console.warn('Could not save preferences:', error.message);
+      return false;
+    }
+  }
+  return { values, set };
+}
+module.exports.preferencesFile = preferencesFile;

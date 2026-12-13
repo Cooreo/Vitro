@@ -74,7 +74,8 @@ async function run() {
   assert.ok(width > 0 && height > 92);
   assert.deepEqual(first.getBounds(), { x: 0, y: 92, width, height: height - 92 });
   console.log(`PASS ${page.getTitle()} view ${width}x${height - 92}`);
-  const forwardDisabled = () => chrome.executeJavaScript(`document.querySelector('[data-action=forward]').disabled`);
+  const forwardDisabled = () =>
+    chrome.executeJavaScript(`document.querySelector('[data-action=forward]').disabled`);
   assert.equal(await forwardDisabled(), true);
   await screenshot(win, first, 'newtab');
   await captureLogo(page);
@@ -86,6 +87,54 @@ async function run() {
   await screenshot(win, first, 'wide');
   win.setBounds({ x: 40, y: 40, width, height });
   await wait('original width', async () => (await page.executeJavaScript('innerWidth')) === width);
+
+  // Drive the same menu and settings controls as the user, not nativeTheme directly.
+  const toolbarColor = () =>
+    chrome.executeJavaScript(`getComputedStyle(document.querySelector('nav')).backgroundColor`);
+  await click(chrome, '[data-action=menu]');
+  const options = await wait('settings menu', () => views()[1]?.webContents);
+  await wait(
+    'settings action',
+    async () =>
+      options.isFocused() &&
+      (await options.executeJavaScript(
+        `document.querySelector('[data-action=settings]').offsetWidth > 0`,
+      )),
+  );
+  await click(options, '[data-action=settings]');
+  const prefs = await wait('settings page', () => {
+    const wc = views()[1]?.webContents;
+    return wc?.getURL() === 'vitro://settings/' && !wc.isLoading() && wc;
+  });
+  await wait('system theme by default', () =>
+    prefs.executeJavaScript(`document.querySelector('[value=system]').checked`),
+  );
+  async function theme(value, color) {
+    await click(prefs, `[value=${value}]`);
+    await wait(`${value} toolbar`, async () => (await toolbarColor()) === color);
+  }
+  await theme('light', 'rgb(255, 255, 255)');
+  await theme('dark', 'rgb(29, 37, 46)');
+  await wait('dark new tab', () =>
+    page.executeJavaScript(`getComputedStyle(document.body).backgroundColor === 'rgb(19, 25, 31)'`),
+  );
+  const engineChoice = (name) =>
+    prefs.executeJavaScript(`(() => {
+    const select = document.querySelector('select');
+    select.value = '${name}'; select.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await engineChoice('Wikipedia');
+  await wait('engine synced', () =>
+    page.executeJavaScript(`document.querySelector('input').placeholder.includes('Wikipedia')`),
+  );
+  await engineChoice('Google');
+  await wait('engine restored', () =>
+    page.executeJavaScript(`document.querySelector('input').placeholder.includes('Google')`),
+  );
+  await theme('light', 'rgb(255, 255, 255)');
+  key(prefs, 'W', ['control']);
+  await wait('settings closed', () => views().length === 1 && page.isFocused());
+  console.log('PASS default system, light/dark toolbar, new-tab theme and engine preference');
 
   let hits = 0;
   const server = http.createServer((req, res) => {
@@ -134,6 +183,38 @@ async function run() {
   await click(chrome, '[data-action=reload]');
   await wait('reload', () => hits > before && loaded());
   console.log('PASS toolbar mouse clicks: back, forward, reload');
+  await wait(
+    'theme fallback for unstyled page',
+    async () => (await toolbarColor()) === 'rgb(255, 255, 255)',
+  );
+  async function checkTint(css, expected, ink) {
+    await page.executeJavaScript(css);
+    await wait(`chrome follows ${expected}`, () =>
+      chrome.executeJavaScript(`['header','nav'].every(tag => {
+      const style = getComputedStyle(document.querySelector(tag));
+      return style.backgroundColor === '${expected}' && style.color === '${ink}';
+    })`),
+    );
+  }
+  await checkTint(
+    `document.body.style.backgroundColor = '#112233'; location.hash = 'night'`,
+    'rgb(17, 34, 51)',
+    'rgb(255, 255, 255)',
+  );
+  await checkTint(
+    `document.body.style.backgroundColor = 'transparent';
+    document.head.insertAdjacentHTML('beforeend','<meta name="theme-color" content="#f8e8bb">');
+    location.hash = 'day'`,
+    'rgb(248, 232, 187)',
+    'rgb(0, 0, 0)',
+  );
+  console.log('PASS page background, contrast and theme-color fallback after navigation');
+  await page.executeJavaScript(`history.replaceState(null, '', '/')`);
+  key(page, 'F5');
+  await wait(
+    'reload clears page color',
+    async () => loaded() && (await toolbarColor()) === 'rgb(255, 255, 255)',
+  );
   await click(page, 'h1');
   await wait('web page focused', () => page.isFocused());
   key(page, 'F', ['control']);
@@ -144,10 +225,15 @@ async function run() {
       finder.isFocused() &&
       (await finder.executeJavaScript('document.activeElement.tagName === "INPUT"')),
   );
-  page.once("found-in-page", (_, result) => console.log("Find result:", result));
+  page.once('found-in-page', (_, result) => console.log('Find result:', result));
   await finder.insertText('night skies');
   await delay(250);
-  console.log("Find field:", await finder.executeJavaScript(`document.querySelector("input").value + " " + document.querySelector("output").value`));
+  console.log(
+    'Find field:',
+    await finder.executeJavaScript(
+      `document.querySelector("input").value + " " + document.querySelector("output").value`,
+    ),
+  );
   await wait('two matches', () =>
     finder.executeJavaScript('document.querySelector("output").value.endsWith("/2")'),
   );

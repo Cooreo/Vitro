@@ -25,8 +25,32 @@ for (const button of document.querySelectorAll('button')) {
   button.onclick = () => send(button.dataset.action);
 }
 let current = '';
+let engine = 'Google';
+function target(text) {
+  if (/^vitro:\/\/settings\/?$/i.test(text.trim())) return 'vitro://settings/';
+  return VitroShared.browserTarget(text, undefined, engine);
+}
+function tintChrome(rgb) {
+  const root = document.documentElement;
+  if (!rgb) {
+    root.style.removeProperty('--page-color');
+    delete root.dataset.tone;
+    return;
+  }
+  const [r, g, b] = rgb.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  // Pick whichever of white or black has the greater WCAG contrast ratio.
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  root.dataset.tone = luminance < 0.179 ? 'dark' : 'light';
+  root.style.setProperty('--page-color', `rgb(${rgb.join(',')})`);
+}
 browser.onState((state) => {
+  tintChrome(state.pageColor);
   renderTabs(state);
+  engine = state.engine;
+  input.placeholder = `Search ${engine} or type a URL`;
   current = state.url;
   if (document.activeElement !== input) input.value = current;
   document.querySelector('form span').innerHTML = icon(current.startsWith('https:') ? 'lock' : 'globe');
@@ -54,7 +78,7 @@ input.onkeydown = (event) => {
 };
 input.form.onsubmit = (event) => {
   event.preventDefault();
-  const url = VitroShared.browserTarget(input.value);
+  const url = target(input.value);
   input.blur();
   if (url) send('navigate', url);
 };
@@ -107,4 +131,4 @@ function renderTabs(state) {
 }
 
 // Resolve both forms here so they share the same custom bang store.
-browser.onResolve((id, text) => send('resolved', { id, url: VitroShared.browserTarget(text) }));
+browser.onResolve((id, text) => send('resolved', { id, url: target(text) }));

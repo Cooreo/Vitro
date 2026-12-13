@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Settings</title>
+  <link rel="stylesheet" href="chrome.css" />
+  <main class="settings">
+    <h1>Settings</h1>
+    <fieldset>
+      <legend>Appearance</legend>
+      <label><input type="radio" name="theme" value="system" />System</label>
+      <label><input type="radio" name="theme" value="light" />Light</label>
+      <label><input type="radio" name="theme" value="dark" />Dark</label>
+    </fieldset>
+    <p>Tabs and the toolbar follow the page color when available.</p>
+    <label for="engine">Search engine</label>
+    <select id="engine" name="engine">
+      <option>Google</option>
+      <option>DuckDuckGo</option>
+      <option>Wikipedia</option>
+    </select>
+    <p>Used by the address bar and new tabs. Explicit bangs still take priority.</p>
+    <output role="status"></output>
+  </main>
+  <script src="settings.js"></script>
+</html>

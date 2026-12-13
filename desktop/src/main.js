@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
+  nativeTheme,
   protocol,
   net,
   app,
@@ -13,16 +14,17 @@ const {
   Menu,
 } = require('electron');
 
-const { sessionFile } = require('./profile');
+const { sessionFile, preferencesFile } = require('./profile');
 const downloads = require('./downloads');
 const { blocked } = require('./shield');
 const HEIGHT = 92;
+const SETTINGS = 'vitro://settings/';
 const HOME = 'vitro://newtab/';
 protocol.registerSchemesAsPrivileged([
   { scheme: 'vitro', privileges: { standard: true, secure: true } },
 ]);
 
-function registerNewTab() {
+function registerInternalPages() {
   const files = new Map([
     ['/', 'newtab.html'],
     ['/newtab.css', 'newtab.css'],
@@ -31,16 +33,22 @@ function registerNewTab() {
   ]);
   protocol.handle('vitro', (request) => {
     const { host, pathname } = new URL(request.url);
-    const file = files.get(pathname);
-    if (host !== 'newtab' || !file) return new Response(null, { status: 404 });
+    const settingsFiles = new Map([
+      ['/', 'settings.html'],
+      ['/chrome.css', 'chrome.css'],
+      ['/settings.js', 'settings.js'],
+    ]);
+    const file =
+      host === 'settings' ? settingsFiles.get(pathname) : host === 'newtab' ? files.get(pathname) : null;
+    if (!file) return new Response(null, { status: 404 });
     return net.fetch(pathToFileURL(path.join(__dirname, file)).href);
   });
 }
 
-let win, active, menu, panel, profile, saveTimer;
+let win, active, menu, panel, profile, prefs, saveTimer;
 let restoring = true,
   closing = false;
-const panelSizes = { menu: [246, 232], find: [360, 56], downloads: [350, 288] };
+const panelSizes = { menu: [246, 268], find: [360, 56], downloads: [350, 288] };
 function panelState() {
   if (!menu || menu.webContents.isDestroyed()) return;
   menu.webContents.send('panel', {
@@ -133,6 +141,8 @@ function publish() {
   }
   const { wc } = active;
   win.webContents.send('state', {
+    engine: prefs.values.engine,
+    pageColor: active.color,
     active: wc.id,
     tabs: tabs.map((tab) => ({
       id: tab.wc.id,
@@ -155,7 +165,8 @@ function updateMotion() {
 }
 
 function navigate(url) {
-  if (typeof url !== 'string' || (url !== HOME && !/^https?:\/\//i.test(url))) return;
+  if (typeof url !== 'string' || (url !== HOME && url !== SETTINGS && !/^https?:\/\//i.test(url)))
+    return;
   active.wc.loadURL(url).catch((error) => {
     if (error.code !== 'ERR_ABORTED') console.error(error.message);
   });
@@ -197,13 +208,24 @@ function open(url, index = tabs.length) {
   });
   tabs.splice(index, 0, tab);
   shortcuts(wc);
-  wc.on('dom-ready', updateMotion);
+  wc.on('dom-ready', () => {
+    sendPreferences(wc);
+    updateMotion();
+  });
   wc.on('page-favicon-updated', (_, icons) => {
     tab.favicon = icons.find((icon) => /^https?:/i.test(icon));
     publish();
   });
   wc.on('did-navigate', () => {
     tab.favicon = null;
+    tab.color = null;
+  });
+  function sampleColor() {
+    if (/^https?:/.test(wc.getURL())) wc.send('sample-color');
+  }
+  wc.on('did-finish-load', sampleColor);
+  wc.on('did-navigate-in-page', (_, url, isMainFrame) => {
+    if (isMainFrame) sampleColor();
   });
   win.contentView.addChildView(view);
   layout();
@@ -242,6 +264,9 @@ function command(action, value) {
   hideMenu();
   const byId = (id) => tabs.find((tab) => tab.wc.id === id);
   switch (action) {
+    case 'settings':
+      open(SETTINGS);
+      break;
     case 'new':
       open(HOME);
       break;
@@ -307,6 +332,41 @@ function command(action, value) {
   }
 }
 
+ipcMain.on('page-color', (event, url, rgb) => {
+  const tab = tabs.find((item) => item.wc === event.sender);
+  if (!tab || event.senderFrame !== tab.wc.mainFrame || tab.wc.getURL() !== url || !/^https?:/.test(url))
+    return;
+  if (
+    rgb !== null &&
+    !(
+      Array.isArray(rgb) &&
+      rgb.length === 3 &&
+      rgb.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+    )
+  )
+    return;
+  tab.color = rgb;
+  if (tab === active) publish();
+});
+
+function sendPreferences(wc) {
+  if ([HOME, SETTINGS].includes(wc.getURL())) wc.send('preferences', prefs.values);
+}
+
+ipcMain.handle('preference', (event, key, value) => {
+  if (
+    event.sender !== active?.wc ||
+    event.senderFrame !== event.sender.mainFrame ||
+    event.sender.getURL() !== SETTINGS
+  )
+    return false;
+  const saved = prefs.set(key, value);
+  nativeTheme.themeSource = prefs.values.theme;
+  for (const tab of tabs) sendPreferences(tab.wc);
+  publish();
+  return saved;
+});
+
 ipcMain.on('submit', (event, text) => {
   if (
     event.sender !== active?.wc ||
@@ -326,7 +386,9 @@ ipcMain.on('command', (event, ...args) => {
 });
 
 app.whenReady().then(async () => {
-  registerNewTab();
+  registerInternalPages();
+  prefs = preferencesFile(app.getPath('userData'));
+  nativeTheme.themeSource = prefs.values.theme;
   profile = sessionFile(app.getPath('userData'), HOME);
   downloads.listen(session.defaultSession, () => {
     if (panel === 'downloads') panelState();

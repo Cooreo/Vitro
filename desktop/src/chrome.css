@@ -1,14 +1,19 @@
 :root {
-  --strip: #e8edf1;
-  --surface: #fff;
-  --field: #f1f4f6;
-  --line: #dae0e5;
-  --ink: #23303b;
-  --muted: #61707e;
-  --disabled: #adb7bf;
-  --hover: #0001;
+  color-scheme: light dark;
+  --strip: light-dark(#e8edf1, #12181e);
+  --surface: light-dark(#fff, #1d252e);
+  --field: light-dark(#f1f4f6, #303b47);
+  --line: light-dark(#dae0e5, #46525e);
+  --ink: light-dark(#23303b, #f3f6fa);
+  --muted: light-dark(#61707e, #bbc8d6);
+  --disabled: light-dark(#adb7bf, #748291);
+  --hover: light-dark(#e1e7eb, #3a4857);
   --accent: #4fb8e8;
   --danger: #c83439;
+  --on-danger: #fff;
+  --contrast: light-dark(#000, #fff);
+  --toolbar: var(--page-color, var(--surface));
+  --tabs: var(--page-color, var(--strip));
   font: 13px system-ui;
   color: var(--ink);
   background: var(--surface);
@@ -31,7 +36,7 @@ span {
 }
 header {
   height: 40px;
-  background: var(--strip);
+  background: var(--tabs);
   -webkit-app-region: drag;
   padding-left: 8px;
 }
@@ -71,9 +76,10 @@ aside svg {
 }
 [data-action='quit']:hover:enabled {
   background: var(--danger);
-  color: var(--surface);
+  color: var(--on-danger);
 }
 nav {
+  background: var(--toolbar);
   height: 52px;
   border-bottom: 1px solid var(--line);
   padding: 0 10px;
@@ -197,4 +203,87 @@ span:has(img[src]) svg {
 #items .tools {
   border-top: 1px solid var(--line);
   padding: 8px 0;
+}
+:root[data-tone='dark'] {
+  color-scheme: dark;
+}
+:root[data-tone='light'] {
+  color-scheme: light;
+}
+:root[data-tone] :is(header, nav) {
+  color: var(--contrast);
+  --disabled: color-mix(in srgb, var(--contrast) 42%, var(--page-color));
+}
+:root[data-tone] :is(form, [role='tab']) {
+  color: var(--ink);
+}
+:root[data-tone] button:enabled:hover:not([data-action='quit']) {
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  header,
+  nav,
+  form,
+  [role='tab'] {
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease;
+  }
+}
+.settings {
+  margin: 10vh auto;
+  width: min(540px, 86vw);
+  font-size: 15px;
+}
+.settings h1 {
+  margin: 0 0 36px;
+  letter-spacing: -1px;
+}
+.settings fieldset {
+  display: flex;
+  padding: 0;
+  gap: 10px;
+  border: 0;
+  margin: 0;
+}
+.settings legend,
+.settings > label {
+  display: block;
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 12px;
+}
+.settings fieldset label,
+.settings select {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field);
+  color: var(--ink);
+  cursor: pointer;
+}
+.settings fieldset label:has(:checked) {
+  border-color: var(--accent);
+}
+.settings input {
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.settings input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.settings select {
+  font: inherit;
+  width: 100%;
+}
+.settings p,
+.settings output {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 12px 0 34px;
 }

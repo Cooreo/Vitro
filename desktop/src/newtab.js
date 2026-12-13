@@ -111,3 +111,8 @@ newTab.onMotion((value) => {
   enabled = value;
   sync();
 });
+newTab.onEngine?.((engine) => {
+  input.placeholder = `Search ${engine} or type a URL`;
+  input.setAttribute('aria-label', input.placeholder);
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw(phase));

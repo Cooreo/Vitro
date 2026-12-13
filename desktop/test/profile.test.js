@@ -31,3 +31,15 @@ test('network rules block third-party ad scripts, not visited pages or lookalike
   assert.equal(blocked({ ...ad, resourceType: 'mainFrame' }), false);
   assert.equal(blocked({ ...ad, url: 'https://not-doubleclick.net/test' }), false);
 });
+
+test('preferences default to system and Google, persist valid choices and reject unknown ones', (t) => {
+  const { preferencesFile } = require('../src/profile');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vitro-prefs-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const prefs = preferencesFile(dir);
+  assert.deepEqual(prefs.values, { theme: 'system', engine: 'Google' });
+  assert.ok(prefs.set('theme', 'dark'));
+  assert.ok(prefs.set('engine', 'Wikipedia'));
+  assert.equal(prefs.set('engine', 'invalid'), false);
+  assert.deepEqual(preferencesFile(dir).values, { theme: 'dark', engine: 'Wikipedia' });
+});
