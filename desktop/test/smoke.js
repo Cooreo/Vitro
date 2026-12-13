@@ -62,13 +62,68 @@ async function run() {
   const page = first.webContents;
   const ready = (wc) =>
     wc.getTitle() === 'New Tab' && !wc.isLoading() && wc.getURL() === 'vitro://newtab/';
+  await wait('welcome', () => page.getURL() === 'vitro://welcome/' && !page.isLoading());
+  await wait('initial preferences', () =>
+    page.executeJavaScript(`document.querySelector('[value=system]').checked`),
+  );
+  await delay(300);
+  await screenshot(win, first, 'welcome');
+  await click(page, '[value=dark]');
+  await wait('onboarding dark theme', () =>
+    page.executeJavaScript(`matchMedia('(prefers-color-scheme: dark)').matches`),
+  );
+  await click(page, '[value=system]');
+  await click(page, '#next');
+  await delay(250);
+  await click(page, '[value=Wikipedia]');
+  await wait('onboarding engine', () =>
+    chrome.executeJavaScript(`document.querySelector('input').placeholder.includes('Wikipedia')`),
+  );
+  await click(page, '[value=Google]');
+  await click(page, '#next');
+  await delay(250);
+  const { dialog } = require('electron');
+  const picker = dialog.showOpenDialog;
+  const folder = path.join(app.getPath('userData'), 'fixture');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(
+    path.join(folder, 'Bookmarks'),
+    JSON.stringify({
+      roots: {
+        bar: {
+          children: [
+            { type: 'url', name: 'Example', url: 'https://example.com/' },
+            { type: 'url', name: 'Example duplicate', url: 'https://example.com/' },
+          ],
+        },
+      },
+    }),
+  );
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  await click(page, '#browse');
+  await wait('preview available', () =>
+    page.executeJavaScript(`!document.querySelector('#confirm').hidden`),
+  );
+  dialog.showOpenDialog = picker;
+  const filePath = path.join(app.getPath('userData'), 'imported.json');
+  assert.ok(!fs.existsSync(filePath));
+  await delay(100);
+  await screenshot(win, first, 'import');
+  await click(page, '#confirm');
+  await wait('import saved', () => fs.existsSync(filePath));
+  assert.equal(JSON.parse(fs.readFileSync(filePath, 'utf8')).bookmarks.length, 1);
+  await wait('import completed', () =>
+    page.executeJavaScript(`document.querySelector('#summary').textContent.includes('imported')`),
+  );
+  await click(page, '#next');
+  console.log('PASS onboarding, theme, search engine, consent and bookmark import');
   await wait('new tab', () => ready(page));
   await page.executeJavaScript(
     'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))',
   );
   assert.ok(!(await page.capturePage()).isEmpty());
   console.log(
-    `Launch to visible new tab (including first capture): ${Date.now() - Number(process.env.VITRO_LAUNCH)} ms`,
+    `Launch through automated setup and first new tab capture: ${Date.now() - Number(process.env.VITRO_LAUNCH)} ms`,
   );
   const { width, height } = win.getContentBounds();
   assert.ok(width > 0 && height > 92);
@@ -280,8 +335,21 @@ async function run() {
       page.isFocused() &&
       (await chrome.executeJavaScript('document.querySelector("input").value')) === url,
   );
+  await chrome.executeJavaScript(`{
+    window.tabAnimated = false;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function(...args) {
+      if (this.matches('[role=tab]')) window.tabAnimated = true;
+      return animate.apply(this,args);
+    };
+  }`);
   key(page, 'T', ['control']);
   await wait('Ctrl+T', () => views().length === 2 && ready(views()[1].webContents));
+  assert.ok(
+    await chrome.executeJavaScript(
+      `window.tabAnimated || matchMedia('(prefers-reduced-motion: reduce)').matches`,
+    ),
+  );
   const second = views()[1].webContents;
   await second.executeJavaScript(`{
     window.drawCount = 0;

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; base-uri 'none'; form-action 'none'"
+  />
+  <title>Welcome to Vitro</title>
+  <link rel="stylesheet" href="chrome.css" />
+  <link rel="stylesheet" href="welcome.css" />
+  <main>
+    <div class="brand">
+      <img src="logo.svg" alt="" width="32" height="44" /> Vitro <button id="skip">Skip setup</button>
+    </div>
+    <div id="progress" aria-label="Setup progress"><i></i><i></i><i></i></div>
+    <article>
+      <h1 tabindex="-1">Welcome to Vitro</h1>
+      <p>Choose how your browser looks. You can change this anytime in Settings.</p>
+      <fieldset id="themes" aria-label="Theme">
+        <label
+          ><div class="sample system"></div>
+          <input type="radio" name="theme" value="system" />System</label
+        >
+        <label
+          ><div class="sample light"></div>
+          <input type="radio" name="theme" value="light" />Light</label
+        >
+        <label
+          ><div class="sample dark"></div>
+          <input type="radio" name="theme" value="dark" />Dark</label
+        >
+      </fieldset>
+    </article>
+    <article hidden>
+      <h1 tabindex="-1">Where do you search?</h1>
+      <p>Set the search engine for your address bar and new tabs.</p>
+      <fieldset id="engines" aria-label="Search engine">
+        <label><input type="radio" name="engine" value="Google" />Google</label>
+        <label><input type="radio" name="engine" value="DuckDuckGo" />DuckDuckGo</label>
+        <label><input type="radio" name="engine" value="Wikipedia" />Wikipedia</label>
+      </fieldset>
+    </article>
+    <article hidden>
+      <h1 tabindex="-1">Bring your links along</h1>
+      <p>
+        Optional. Only selected links are read, locally. No passwords or cookies. Find saved links in
+        Settings → Imported links.
+      </p>
+      <div id="source">
+        <label
+          >Browser
+          <select id="browser">
+            <option>Helium</option>
+            <option>Chrome</option>
+            <option>Firefox</option>
+            <option>Opera</option>
+          </select></label
+        >
+        <label><input type="checkbox" value="bookmarks" checked />Bookmarks</label>
+        <label><input type="checkbox" value="history" />History</label>
+      </div>
+      <p id="guide"></p>
+      <button id="browse">Choose profile folder…</button>
+      <div id="summary" role="status"></div>
+      <button id="confirm" hidden>Import selected links</button>
+    </article>
+    <output role="alert"></output>
+    <footer><button id="back" hidden>← Back</button><button id="next">Continue →</button></footer>
+  </main>
+  <script src="welcome.js"></script>
+</html>

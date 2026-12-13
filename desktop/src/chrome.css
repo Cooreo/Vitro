@@ -288,6 +288,52 @@ span:has(img[src]) svg {
   color: var(--muted);
   margin: 12px 0 34px;
 }
-[role='tab'], [data-action='new'] {
+[role='tab'],
+[data-action='new'] {
   transform-origin: left center;
+}
+.settings a {
+  color: var(--ink);
+  text-underline-offset: 4px;
+  text-decoration-color: var(--accent);
+}
+.settings output {
+  display: block;
+}
+#library {
+  margin-top: 32px;
+}
+#library input {
+  padding: 12px;
+  width: 100%;
+  background: var(--field);
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+#library ul {
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+#library li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+#library a {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+#library button {
+  width: auto;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: var(--field);
+  cursor: pointer;
+  margin: 8px 0;
+}
+#library button[hidden] {
+  display: none;
 }

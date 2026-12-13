@@ -28,6 +28,7 @@ let current = '';
 let engine = 'Google';
 function target(text) {
   if (/^vitro:\/\/settings\/?$/i.test(text.trim())) return 'vitro://settings/';
+  if (/^vitro:\/\/welcome\/?$/i.test(text.trim())) return 'vitro://welcome/';
   return VitroShared.browserTarget(text, undefined, engine);
 }
 function tintChrome(rgb) {
@@ -115,8 +116,9 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const moving = new Map();
 function slide(node, from, duration) {
   moving.get(node)?.cancel();
-  const animation = node.animate([from, {transform: 'none', opacity: 1}], {
-    duration, easing: 'cubic-bezier(.2,.85,.25,1)',
+  const animation = node.animate([from, { transform: 'none', opacity: 1 }], {
+    duration,
+    easing: 'cubic-bezier(.2,.85,.25,1)',
   });
   moving.set(node, animation);
   animation.onfinish = animation.oncancel = () => {
@@ -127,16 +129,24 @@ reduceMotion.addEventListener('change', () => {
   if (reduceMotion.matches) for (const animation of moving.values()) animation.cancel();
 });
 function slots() {
-  return new Map([...strip.children, buttons.new].map(node =>
-    [node, {left: node.offsetLeft, width: node.offsetWidth}]));
+  return new Map(
+    [...strip.children, buttons.new].map((node) => [
+      node,
+      { left: node.offsetLeft, width: node.offsetWidth },
+    ]),
+  );
 }
 function settleTabs(before) {
   for (const [node, box] of slots()) {
     const old = before.get(node);
     if (!old) {
-      slide(node, {opacity: 0, transform: 'translateY(7px) scale(.92)'}, 205);
+      slide(node, { opacity: 0, transform: 'translateY(7px) scale(.92)' }, 205);
     } else if (old.left !== box.left || old.width !== box.width) {
-      slide(node, {transform: `translateX(${old.left - box.left}px) scaleX(${old.width / box.width})`}, 175);
+      slide(
+        node,
+        { transform: `translateX(${old.left - box.left}px) scaleX(${old.width / box.width})` },
+        175,
+      );
     }
   }
 }
@@ -160,7 +170,8 @@ function renderTabs(state) {
   if (selected !== old) {
     input.blur();
   }
-  if (selected && (selected !== old || animate)) selected.scrollIntoView({inline:'nearest',block:'nearest'});
+  if (selected && (selected !== old || animate))
+    selected.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   if (before) settleTabs(before);
 }
 

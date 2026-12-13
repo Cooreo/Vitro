@@ -15,7 +15,7 @@ function sessionFile(directory, home) {
     } catch (error) {
       if (error.code !== 'ENOENT') console.warn('Could not restore tabs:', error.message);
     }
-    return { urls: [home], selected: 0 };
+    return { urls: [home], selected: 0, firstRun: true };
   }
   function save(tabs, active) {
     try {
@@ -34,7 +34,11 @@ module.exports = { sessionFile };
 
 function preferencesFile(directory) {
   const file = path.join(directory, 'settings.json');
-  const choices = { theme: ['system', 'light', 'dark'], engine: ['Google', 'DuckDuckGo', 'Wikipedia'] };
+  const choices = {
+    setupComplete: [true],
+    theme: ['system', 'light', 'dark'],
+    engine: ['Google', 'DuckDuckGo', 'Wikipedia'],
+  };
   const values = { theme: 'system', engine: 'Google' };
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));

@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
+  dialog,
   nativeTheme,
   protocol,
   net,
@@ -15,31 +16,51 @@ const {
 } = require('electron');
 
 const { sessionFile, preferencesFile } = require('./profile');
+const importer = require('./importer');
 const downloads = require('./downloads');
 const { blocked } = require('./shield');
 const HEIGHT = 92;
 const SETTINGS = 'vitro://settings/';
+const WELCOME = 'vitro://welcome/';
 const HOME = 'vitro://newtab/';
 protocol.registerSchemesAsPrivileged([
   { scheme: 'vitro', privileges: { standard: true, secure: true } },
 ]);
 
 function registerInternalPages() {
-  const files = new Map([
-    ['/', 'newtab.html'],
-    ['/newtab.css', 'newtab.css'],
-    ['/newtab.js', 'newtab.js'],
-    ['/logo.svg', '../assets/shared/assets/vitro-droplet.svg'],
+  const logo = '../assets/shared/assets/vitro-droplet.svg';
+  const pages = new Map([
+    [
+      'newtab',
+      new Map([
+        ['/', 'newtab.html'],
+        ['/newtab.css', 'newtab.css'],
+        ['/newtab.js', 'newtab.js'],
+        ['/logo.svg', logo],
+      ]),
+    ],
+    [
+      'settings',
+      new Map([
+        ['/', 'settings.html'],
+        ['/chrome.css', 'chrome.css'],
+        ['/settings.js', 'settings.js'],
+      ]),
+    ],
+    [
+      'welcome',
+      new Map([
+        ['/', 'welcome.html'],
+        ['/chrome.css', 'chrome.css'],
+        ['/welcome.css', 'welcome.css'],
+        ['/welcome.js', 'welcome.js'],
+        ['/logo.svg', logo],
+      ]),
+    ],
   ]);
   protocol.handle('vitro', (request) => {
     const { host, pathname } = new URL(request.url);
-    const settingsFiles = new Map([
-      ['/', 'settings.html'],
-      ['/chrome.css', 'chrome.css'],
-      ['/settings.js', 'settings.js'],
-    ]);
-    const file =
-      host === 'settings' ? settingsFiles.get(pathname) : host === 'newtab' ? files.get(pathname) : null;
+    const file = pages.get(host)?.get(pathname);
     if (!file) return new Response(null, { status: 404 });
     return net.fetch(pathToFileURL(path.join(__dirname, file)).href);
   });
@@ -166,7 +187,10 @@ function updateMotion() {
 }
 
 function navigate(url) {
-  if (typeof url !== 'string' || (url !== HOME && url !== SETTINGS && !/^https?:\/\//i.test(url)))
+  if (
+    typeof url !== 'string' ||
+    (![HOME, SETTINGS, WELCOME].includes(url) && !/^https?:\/\//i.test(url))
+  )
     return;
   active.wc.loadURL(url).catch((error) => {
     if (error.code !== 'ERR_ABORTED') console.error(error.message);
@@ -218,6 +242,7 @@ function open(url, index = tabs.length) {
     publish();
   });
   wc.on('did-navigate', () => {
+    delete tab.preview;
     tab.favicon = null;
     tab.color = null;
   });
@@ -351,16 +376,57 @@ ipcMain.on('page-color', (event, url, rgb) => {
 });
 
 function sendPreferences(wc) {
-  if ([HOME, SETTINGS].includes(wc.getURL())) wc.send('preferences', prefs.values);
+  if ([HOME, SETTINGS, WELCOME].includes(wc.getURL())) wc.send('preferences', prefs.values);
 }
 
-ipcMain.handle('preference', (event, key, value) => {
+function trusted(event, ...pages) {
+  return (
+    event.sender === active?.wc &&
+    !event.sender.isDestroyed() &&
+    event.senderFrame === event.sender.mainFrame &&
+    pages.includes(event.sender.getURL())
+  );
+}
+
+let library;
+ipcMain.handle('library', (event, clear) => {
+  if (!trusted(event, SETTINGS)) return;
+  if (clear) library.clear();
+  return library.read();
+});
+
+ipcMain.handle('preview-import', async (event, browser, selected) => {
   if (
-    event.sender !== active?.wc ||
-    event.senderFrame !== event.sender.mainFrame ||
-    event.sender.getURL() !== SETTINGS
+    !trusted(event, WELCOME) ||
+    !importer.browsers.includes(browser) ||
+    !Array.isArray(selected) ||
+    !selected.length ||
+    !selected.every((key) => importer.categories.includes(key))
   )
-    return false;
+    return;
+  const tab = active;
+  delete tab.preview;
+  const result = await dialog.showOpenDialog(win, {
+    title: `Choose your ${browser} profile folder`,
+    properties: ['openDirectory', 'showHiddenFiles'],
+    buttonLabel: 'Preview import',
+  });
+  if (result.canceled || !trusted(event, WELCOME)) return;
+  const folder = result.filePaths[0];
+  const batch = await importer.scan({ folder, browser, selected });
+  if (!trusted(event, WELCOME)) return;
+  tab.preview = batch;
+  return { name: path.basename(folder), summary: library.merge(batch) };
+});
+ipcMain.handle('confirm-import', (event) => {
+  if (!trusted(event, WELCOME) || !active.preview) return;
+  const summary = library.merge(active.preview, true);
+  delete active.preview;
+  return summary;
+});
+
+ipcMain.handle('preference', (event, key, value) => {
+  if (!trusted(event, SETTINGS, WELCOME)) return false;
   const saved = prefs.set(key, value);
   nativeTheme.themeSource = prefs.values.theme;
   for (const tab of tabs) sendPreferences(tab.wc);
@@ -388,6 +454,7 @@ ipcMain.on('command', (event, ...args) => {
 
 app.whenReady().then(async () => {
   registerInternalPages();
+  library = importer.library(app.getPath('userData'));
   prefs = preferencesFile(app.getPath('userData'));
   nativeTheme.themeSource = prefs.values.theme;
   profile = sessionFile(app.getPath('userData'), HOME);
@@ -420,7 +487,8 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await win.loadFile(path.join(__dirname, 'chrome.html'));
   const saved = profile.load();
-  for (const url of saved.urls) open(url);
+  if (saved.firstRun && !prefs.values.setupComplete) open(WELCOME);
+  else for (const url of saved.urls) open(url);
   select(tabs[saved.selected] || tabs[0]);
   restoring = false;
   // On X11 the native resize can precede the final content view bounds.

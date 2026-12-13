@@ -6,8 +6,11 @@ if (process.isMainFrame && location.href === 'vitro://newtab/') {
     onMotion: (callback) => ipcRenderer.on('motion', (_, enabled) => callback(enabled)),
   });
 }
-if (process.isMainFrame && location.href === 'vitro://settings/') {
+if (process.isMainFrame && ['vitro://welcome/', 'vitro://settings/'].includes(location.href)) {
   contextBridge.exposeInMainWorld('settings', {
+    preview: (browser, selected) => ipcRenderer.invoke('preview-import', browser, selected),
+    confirmImport: () => ipcRenderer.invoke('confirm-import'),
+    library: (clear = false) => ipcRenderer.invoke('library', clear),
     onChange: (callback) => ipcRenderer.on('preferences', (_, values) => callback(values)),
     set: (key, value) => ipcRenderer.invoke('preference', key, value),
   });
