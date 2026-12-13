@@ -37,12 +37,7 @@ jobs:
       - run: npm run sync-shared && node --test desktop/test/profile.test.js
       - name: Clear checked-in captures before collecting fresh artifacts
         run: rm -f docs/screenshots/*.png
-      - shell: bash
-        run: npm run smoke 2>&1 | tee "$RUNNER_TEMP/smoke.txt"
-      - if: always()
-        run: |
-          split -b 2400 "$RUNNER_TEMP/smoke.txt" "$RUNNER_TEMP/part-"
-          for part in "$RUNNER_TEMP"/part-*; do echo "::notice::$(basename "$part"):$(base64 -w0 "$part")"; done
+      - run: npm run smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:
