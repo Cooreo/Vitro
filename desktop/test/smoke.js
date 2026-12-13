@@ -99,6 +99,12 @@ async function run() {
       },
     }),
   );
+  const { DatabaseSync } = require('node:sqlite');
+  const visits = new DatabaseSync(path.join(folder, 'History'));
+  visits.exec(`CREATE TABLE urls(url,title,last_visit_time);
+    INSERT INTO urls VALUES ('https://example.org', 'Example site', 1)`);
+  visits.close();
+  await click(page, '[value=history]');
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   await click(page, '#browse');
   await wait('preview available', () =>
@@ -111,7 +117,9 @@ async function run() {
   await screenshot(win, first, 'import');
   await click(page, '#confirm');
   await wait('import saved', () => fs.existsSync(filePath));
-  assert.equal(JSON.parse(fs.readFileSync(filePath, 'utf8')).bookmarks.length, 1);
+  const imported = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  assert.equal(imported.bookmarks.length, 1);
+  assert.equal(imported.history.length, 1);
   await wait('import completed', () =>
     page.executeJavaScript(`document.querySelector('#summary').textContent.includes('imported')`),
   );
@@ -342,6 +350,7 @@ async function run() {
       if (this.matches('[role=tab]')) window.tabAnimated = true;
       return animate.apply(this,args);
     };
+    true;
   }`);
   key(page, 'T', ['control']);
   await wait('Ctrl+T', () => views().length === 2 && ready(views()[1].webContents));
@@ -350,6 +359,7 @@ async function run() {
       `window.tabAnimated || matchMedia('(prefers-reduced-motion: reduce)').matches`,
     ),
   );
+  console.log('PASS new tab animation or reduced motion');
   const second = views()[1].webContents;
   await second.executeJavaScript(`{
     window.drawCount = 0;
