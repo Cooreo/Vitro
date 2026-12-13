@@ -196,8 +196,30 @@ async function run() {
       chrome.executeJavaScript(`document.documentElement.classList.contains('still') === ${still}`),
     );
   }
+  // Hold the actual stylesheet so the pre-load frame is observable even on fast runners.
+  const { net } = require('electron');
+  const fetch = net.fetch;
+  let releaseCSS;
+  net.fetch = async (...args) => {
+    if (String(args[0]).endsWith('/newtab.css')) {
+      await new Promise((resolve) => {
+        releaseCSS = resolve;
+      });
+    }
+    return fetch.apply(net, args);
+  };
   key(prefs, 'T', ['control']);
   const darkView = await wait('new dark tab', () => views()[2]);
+  try {
+    await wait('pending stylesheet', () => !!releaseCSS);
+    assert.equal(darkView.getVisible(), false);
+    const backing = await chrome.capturePage({ x: 10, y: 120, width: 1, height: 1 });
+    assert.deepEqual([...backing.toBitmap()], [31, 25, 19, 255]);
+    console.log('PASS opaque #13191f behind dark New Tab before CSS loads');
+  } finally {
+    net.fetch = fetch;
+    releaseCSS?.();
+  }
   await wait('dark tab visible', () => darkView.getVisible() && ready(darkView.webContents));
   assert.equal(
     await darkView.webContents.executeJavaScript(

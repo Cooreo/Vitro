@@ -40,7 +40,9 @@ jobs:
       - shell: bash
         run: npm run smoke 2>&1 | tee "$RUNNER_TEMP/smoke.txt"
       - if: always()
-        run: echo "::notice::$(tail -90 "$RUNNER_TEMP/smoke.txt" | base64 -w0)"
+        run: |
+          split -b 2400 "$RUNNER_TEMP/smoke.txt" "$RUNNER_TEMP/part-"
+          for part in "$RUNNER_TEMP"/part-*; do echo "::notice::$(basename "$part"):$(base64 -w0 "$part")"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,21 +63,3 @@ jobs:
           node-version: 22
       - run: npm ci --prefix desktop
       - run: npm --prefix desktop run test:frame
-  review:
-    needs: desktop-smoke
-    if: github.event_name == 'push' && github.ref == 'refs/heads/arena/7f78ab61-vitro'
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: electron-captures
-          path: docs/screenshots
-      - run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add docs/screenshots/{menu,settings,import,newtab,tabs}.png
-          git commit -m 'Capture menu, preferences and updated chrome from the running desktop app'
-          git push origin HEAD:arena/7f78ab61-vitro
