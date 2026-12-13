@@ -25,8 +25,9 @@
     <p>Used by the address bar and new tabs. Explicit bangs still take priority.</p>
     <output role="status"></output>
     <a href="vitro://welcome/">Revisit setup and import links →</a>
-    <div id="library" hidden>
+    <div id="library">
       <h2>Imported links</h2>
+      <p id="counts"></p>
       <input type="search" placeholder="Search imported links" aria-label="Search imported links" />
       <select id="category" aria-label="Imported category">
         <option value="bookmarks">Bookmarks</option>
@@ -34,7 +35,7 @@
       </select>
       <ul></ul>
       <button id="more">Show more</button>
-      <button id="clear">Clear imported links</button>
+      <button id="clear" hidden>Clear imported links</button>
     </div>
   </main>
   <script src="settings.js"></script>

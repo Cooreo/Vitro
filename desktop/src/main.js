@@ -69,7 +69,7 @@ function registerInternalPages() {
 let win, active, menu, panel, profile, prefs, saveTimer;
 let restoring = true,
   closing = false;
-const panelSizes = { menu: [246, 268], find: [360, 56], downloads: [350, 288] };
+const panelSizes = { menu: [296, 396], find: [360, 56], downloads: [350, 288] };
 function panelState() {
   if (!menu || menu.webContents.isDestroyed()) return;
   menu.webContents.send('panel', {
@@ -112,7 +112,8 @@ function shortcuts(wc) {
 function paper() { return nativeTheme.shouldUseDarkColors ? '#13191f' : '#f5f7f8'; }
 function surface() { return nativeTheme.shouldUseDarkColors ? '#1d252e' : '#ffffff'; }
 function paintBacking(tab, url) {
-  tab.view.setBackgroundColor(url === HOME || url === WELCOME ? paper() : surface());
+  if (url === HOME || url === WELCOME) tab.view.setBackgroundColor(paper());
+  else tab.view.setBackgroundColor(url === SETTINGS ? surface() : '#ffffff');
 }
 function updateBacking() {
   if (win.isDestroyed()) return;
@@ -238,7 +239,7 @@ function close(tab) {
   else publish();
 }
 
-function open(url, index = tabs.length) {
+function open(url, index = tabs.length, showLibrary = false) {
   const view = new WebContentsView({
     webPreferences: { sandbox: true, preload: path.join(__dirname, 'page.js') },
   });
@@ -263,6 +264,8 @@ function open(url, index = tabs.length) {
   shortcuts(wc);
   wc.on('dom-ready', () => {
     sendPreferences(wc);
+    if (showLibrary && wc.getURL() === SETTINGS) wc.send('show-library');
+    showLibrary = false;
     updateMotion();
   });
   wc.on('page-favicon-updated', (_, icons) => {
@@ -319,8 +322,9 @@ function command(action, value) {
   hideMenu();
   const byId = (id) => tabs.find((tab) => tab.wc.id === id);
   switch (action) {
+    case 'library':
     case 'settings':
-      open(SETTINGS);
+      open(SETTINGS, tabs.length, action === 'library');
       break;
     case 'new':
       open(HOME);

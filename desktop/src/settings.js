@@ -16,6 +16,18 @@ const query = library.querySelector('input');
 const category = library.querySelector('select');
 const more = library.querySelector('#more');
 let links;
+function showLibrary() {
+  library.scrollIntoView({block: 'start'});
+  query.focus({preventScroll:true});
+}
+settings.onLibrary(showLibrary);
+function counts() {
+  const {bookmarks,history} = links;
+  library.querySelector('#counts').textContent = bookmarks.length || history.length
+    ? `Bookmarks: ${bookmarks.length} · History: ${history.length} · Links only, not signed-in accounts.`
+    : 'No links imported yet. Use setup to choose bookmarks or history.';
+  library.querySelector('#clear').hidden = !bookmarks.length && !history.length;
+}
 function render(limit = 50) {
   const list = library.querySelector('ul');
   const term = query.value.trim().toLowerCase();
@@ -40,7 +52,7 @@ settings
   .library()
   .then((data) => {
     links = data;
-    library.hidden = !data.bookmarks.length && !data.history.length;
+    counts();
     if (!data.bookmarks.length) category.value = 'history';
     query.oninput = category.onchange = () => render();
     render();
@@ -52,7 +64,7 @@ library.querySelector('#clear').onclick = async () => {
   if (!confirm('Remove all imported links from Vitro? Your original browser is unaffected.')) return;
   try {
     links = await settings.library(true);
-    library.hidden = true;
+    counts();
     render();
   } catch {
     output.textContent = 'Could not clear imported links.';

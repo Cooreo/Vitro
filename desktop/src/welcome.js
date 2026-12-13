@@ -99,6 +99,7 @@ confirmButton.onclick = () =>
     const result = await settings.confirmImport();
     if (result) {
       report(result, 'imported');
+      summary.textContent += '\nSaved in Menu → Imported links. Sign in on each site to access your account.';
       confirmButton.hidden = true;
     }
   });
