@@ -340,3 +340,22 @@ span:has(img[src]) svg {
 }
 
 :root:has(body > header) { background: var(--paper); }
+:root {
+  --spray: light-dark(#168ec2, #8cdfff);
+  --peach: light-dark(#ef935c, #ffb68a);
+  --tint: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+nav [data-action='menu'] { background:var(--tint); color:var(--ink); }
+nav [data-action='menu']:enabled:hover { background:color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.menu { border-radius:16px; padding:10px; scrollbar-width:thin; }
+.menu:has(#find:not([hidden])) {padding:8px;}
+.wordmark { display:flex; align-items:center; gap:7px; font-weight:650; font-size:18px; letter-spacing:-.6px; height:44px; padding:0 8px; }
+#menu > button {height:38px; border-radius:11px; gap:12px; font:14px system-ui;}
+#menu > button:hover {background:var(--field)}
+#menu > button[data-action='new'] {background:var(--tint); font-weight:550;}
+#menu > button[data-action='new']:hover {background:var(--hover)}
+kbd {margin-left:auto; font:12px system-ui; color:var(--muted)}
+.zoom {background:var(--field); border-radius:24px; margin:9px 0; height:46px; padding:0 6px 0 15px; font-weight:550;}
+.zoom button { background:var(--surface); border-radius:22px; justify-content:center; font-size:17px; width:34px; height:34px; }
+.zoom [data-action='smaller'] {margin-left:auto;}
+.zoom [data-action='reset'] {width:64px;font-size:13px;}
