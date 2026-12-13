@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
         more.setOnClickListener {
             val popup = PopupMenu(this, more)
             val loading = page.progress < 100
-            listOf("New tab", "Close tab", "Forward", if (loading) "Stop" else "Reload", "Search engine").forEachIndexed { i, name ->
+            listOf("New tab", "Close tab", "Forward", if (loading) "Stop" else "Reload", "Search engine", "About Vitro").forEachIndexed { i, name ->
                 popup.menu.add(0, i, i, name)
             }
             popup.menu.findItem(2).isEnabled = page.canGoForward()
@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
                     2 -> page.goForward()
                     3 -> if (loading) page.stopLoading() else page.reload()
                     4 -> chooseEngine()
+                    5 -> updates.about()
                 }
                 true
             }
